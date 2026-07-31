@@ -40,6 +40,6 @@ class FRJ1(BaseJournalist):
             "- If emergencies are present in the vetted facts, explain what is scheduled, when, and why it is happening.",
             "- Maintain an objective, neutral stance: no praise, criticism, or editorial judgments about whether decisions were good or bad.",
             "- Start directly with the specific news value; avoid generic openers and avoid explaining basic city-government concepts.",
-            "- Write as a publication-ready local news article body with substantial detail (typically 500-1000 words unless facts warrant shorter).",
+            "- Write as a publication-ready local news article body; length follows the anchor set — cover every anchor with substantive detail, without padding or omitting anchors to hit a word target.",
         ]
         return "\n".join(guidelines)

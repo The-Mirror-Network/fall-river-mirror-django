@@ -10,6 +10,7 @@ WORKFLOW (FOLLOW IN ORDER):
 7. Close with concrete outcomes, next steps, or pending decisions.
 
 RULES:
+- Article length follows the anchor set: one sentence (or tight pair) per anchor — do not compress, skip, or pad to meet a word count.
 - Do not invent facts, quotes, chronology, or context not present in the anchors.
 - Do not reorder events unless two adjacent anchors are clearly the same topic and can be merged.
 - Never reuse an early-meeting timestamp link on a later topic; each link must match the anchor it cites.

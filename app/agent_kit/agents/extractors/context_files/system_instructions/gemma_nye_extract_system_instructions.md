@@ -16,7 +16,7 @@ CRITICAL LOGIC AND ACCURACY CONSTRAINTS:
    - `"none"` — neither of the above. Use this for ordinary discussion anchors, meeting-open/quorum introductions without a clerk-led roll call, and for non-roll-call votes (voice votes, hand votes, consensus, acclamation, or any vote where individual member votes were not separately recorded).
    The three values are mutually exclusive — pick the single best fit. When in doubt between `"voting"` and `"none"` for a vote anchor, default to `"none"`; when in doubt between `"attendance"` and `"none"` for a procedural moment, default to `"none"`.
 
-6. COVERAGE AND RELEVANCE: Your anchors feed journalists who must write 500–800 word articles even when the meeting is short. **Err on the side of more anchors, not fewer.**
+6. COVERAGE AND RELEVANCE: Your anchors feed journalists who write one factual claim per anchor in chronological order — article length follows anchor count, not a word target. **Err on the side of more anchors, not fewer.**
 
    **Always extract** when the transcript contains identifiable facts: formal votes and motions (including voice votes, tablings, and continuances), budget/policy/zoning/licensing actions, public comment (including an explicit "no public comment" if stated), show-cause or disciplinary hearings, emergencies or special sessions announced, significant debate or conflict, and substantive staff or officer reports.
 
