@@ -41,7 +41,7 @@ import html
 import logging
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set
 
 from fastapi.responses import JSONResponse
@@ -76,6 +76,19 @@ from app.data.video_queue_manager import VideoQueueManager
 from app.services.image_service import ImageService
 
 logger = logging.getLogger(__name__)
+
+_PIPELINE_DEBUG_LOG = os.path.join("logs", "pipeline-debug.log")
+
+
+def _append_pipeline_debug(message: str) -> None:
+    """Append one plain-English line to logs/pipeline-debug.log (best-effort)."""
+    try:
+        os.makedirs("logs", exist_ok=True)
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        with open(_PIPELINE_DEBUG_LOG, "a", encoding="utf-8") as f:
+            f.write(f"{ts} — {message}\n")
+    except OSError as e:
+        logger.warning("Could not write pipeline debug log: %s", e)
 
 
 class PipelineService:
@@ -129,7 +142,9 @@ class PipelineService:
         return any(marker in msg for marker in whisper_markers)
 
     @staticmethod
-    def _build_youtube_timestamp_url(youtube_id: str, seconds: Optional[int]) -> Optional[str]:
+    def _build_youtube_timestamp_url(
+        youtube_id: str, seconds: Optional[int]
+    ) -> Optional[str]:
         """Build a watch URL pinned to a second offset."""
         clean_id = (youtube_id or "").strip()
         if not clean_id or seconds is None or seconds < 0:
@@ -267,7 +282,9 @@ class PipelineService:
             if effective_seconds is not None:
                 prefix_parts.append(format_bracket_timestamp(effective_seconds))
             elif timestamp:
-                label = timestamp if str(timestamp).startswith("[") else f"[{timestamp}]"
+                label = (
+                    timestamp if str(timestamp).startswith("[") else f"[{timestamp}]"
+                )
                 prefix_parts.append(label)
             if headline:
                 prefix_parts.append(str(headline))
@@ -276,7 +293,9 @@ class PipelineService:
                 f"(official_vote={'yes' if bool(has_official_vote) else 'no'}, "
                 f"roll_call_type={roll_call_type or 'none'})"
             )
-            source_url = self._build_youtube_timestamp_url(youtube_id, effective_seconds)
+            source_url = self._build_youtube_timestamp_url(
+                youtube_id, effective_seconds
+            )
             source_suffix = f" [source_url={source_url}]" if source_url else ""
             if prefix:
                 factual_lines.append(f"- {prefix}: {text} {vote_suffix}{source_suffix}")
@@ -340,7 +359,9 @@ class PipelineService:
         return [(row[0] or "").strip() for row in rows if (row[0] or "").strip()]
 
     @staticmethod
-    def _unresolved_audit_notes_from_envelope(envelope_data: Dict[str, Any]) -> List[str]:
+    def _unresolved_audit_notes_from_envelope(
+        envelope_data: Dict[str, Any],
+    ) -> List[str]:
         notes: list[str] = []
         for entry in envelope_data.get("fact_check_audit") or []:
             if not isinstance(entry, dict) or entry.get("kind") != "unresolved":
@@ -394,9 +415,7 @@ class PipelineService:
         clean_notes = [n.strip() for n in notes if isinstance(n, str) and n.strip()]
         if not clean_notes:
             return html_content
-        items = "\n".join(
-            f"    <li>{html.escape(note)}</li>" for note in clean_notes
-        )
+        items = "\n".join(f"    <li>{html.escape(note)}</li>" for note in clean_notes)
         section = (
             '<section class="ai-editors-note">\n'
             "  <h2>AI Editor's note</h2>\n"
@@ -535,7 +554,9 @@ class PipelineService:
         on_wp = skip_youtube_ids_on_wp or set()
         channel_url = channel_url or os.getenv("DEFAULT_YOUTUBE_CHANNEL_URL")
         cursor = db.cursor
-        caption_eligible_clause = "" if include_whisper_items else " AND T1.transcript_available = 1"
+        caption_eligible_clause = (
+            "" if include_whisper_items else " AND T1.transcript_available = 1"
+        )
         cursor.execute(
             """SELECT COUNT(*)
                FROM video_queue AS T1
@@ -546,7 +567,25 @@ class PipelineService:
         available_count = cursor.fetchone()[0]
         auto_build_triggered = False
         auto_build_added = 0
-        if available_count < amount and auto_build and channel_url:
+        gate_open = available_count < amount and auto_build and channel_url
+        logger.info(
+            "auto_build gate: available_count=%s amount=%s auto_build=%s "
+            "channel_url=%r include_whisper_items=%s gate_open=%s",
+            available_count,
+            amount,
+            auto_build,
+            channel_url,
+            include_whisper_items,
+            bool(gate_open),
+        )
+        whisper_mode = "Use Whisper" if include_whisper_items else "Skip Whisper"
+        _append_pipeline_debug(
+            f"Auto-build gate: {available_count} caption-eligible video(s) in queue "
+            f"(need {amount}), auto_build={auto_build}, mode={whisper_mode}, "
+            f"channel={channel_url or '(none)'}, gate "
+            f"{'OPEN — will scrape channel' if gate_open else 'CLOSED — will not scrape'}."
+        )
+        if gate_open:
             auto_build_triggered = True
             shortfall = amount - available_count
             try:
@@ -557,8 +596,24 @@ class PipelineService:
                         skip_youtube_ids_on_wp=on_wp,
                     )
                 auto_build_added = build_results.get("newly_queued", 0)
+                logger.info("auto_build scrape finished: %s", build_results)
+                _append_pipeline_debug(
+                    f"Channel scrape finished: added {build_results.get('newly_queued', 0)} new video(s) "
+                    f"(target {shortfall}). "
+                    f"Skipped — already transcribed: {build_results.get('already_exists', 0)}, "
+                    f"already in queue: {build_results.get('already_in_queue', 0)}, "
+                    f"already on WordPress: {build_results.get('already_on_wordpress', 0)}, "
+                    f"other skipped: {build_results.get('skipped', 0)}, "
+                    f"failed: {build_results.get('failed', 0)}, "
+                    f"discovered on channel: {build_results.get('total_discovered', 0)}."
+                )
             except Exception as e:
-                logger.warning(f"Auto-build queue failed: {e}. Proceeding with available.")
+                logger.warning(
+                    f"Auto-build queue failed: {e}. Proceeding with available."
+                )
+                _append_pipeline_debug(
+                    f"Channel scrape failed (wanted {shortfall} new video(s)): {e}"
+                )
         results = []
         transcripts_fetched = 0
         transcripts_failed = 0
@@ -592,33 +647,55 @@ class PipelineService:
         while transcripts_fetched < amount:
             row = _pop_next_queue_row()
             if not row:
+                _append_pipeline_debug(
+                    f"Queue empty for fetch — stopping. "
+                    f"Fetched so far: {transcripts_fetched}, "
+                    f"attempts: {attempts}, "
+                    f"Whisper-skipped: {skipped_whisper}, "
+                    f"failed: {transcripts_failed}."
+                )
                 break
             youtube_id = row[0]
             transcript_available = row[1] if len(row) > 1 else 1
             yid = (youtube_id or "").strip()
             if not yid:
-                cursor.execute("DELETE FROM video_queue WHERE youtube_id = ?", (youtube_id,))
+                cursor.execute(
+                    "DELETE FROM video_queue WHERE youtube_id = ?", (youtube_id,)
+                )
                 db.conn.commit()
                 continue
             if yid in on_wp:
                 cursor.execute("DELETE FROM video_queue WHERE youtube_id = ?", (yid,))
                 db.conn.commit()
-                logger.info("Skipping %s - already on WordPress (removed from queue)", yid)
+                logger.info(
+                    "Skipping %s - already on WordPress (removed from queue)", yid
+                )
+                _append_pipeline_debug(
+                    f"Skipped {yid} — already on WordPress, removed from queue."
+                )
                 continue
             if not include_whisper_items and not transcript_available:
                 skipped_whisper += 1
                 failed_this_run.add(yid)
-                results.append({
-                    "youtube_id": yid,
-                    "status": "skipped_requires_whisper",
-                    "message": "Skipped: video requires Whisper (Skip Whisper mode)",
-                })
+                results.append(
+                    {
+                        "youtube_id": yid,
+                        "status": "skipped_requires_whisper",
+                        "message": "Skipped: video requires Whisper (Skip Whisper mode)",
+                    }
+                )
                 logger.info(
                     "Skip Whisper: skipping %s (transcript_available=0, Whisper required)",
                     yid,
                 )
+                _append_pipeline_debug(
+                    f"Skipped {yid} — no YouTube captions (Whisper required, Skip Whisper mode)."
+                )
                 continue
             attempts += 1
+            _append_pipeline_debug(
+                f"Fetching transcript for {yid} (captions available={bool(transcript_available)})."
+            )
             try:
                 _fetch_perf = time.perf_counter()
                 transcript_result = transcript_mgr.get_transcript(
@@ -627,7 +704,9 @@ class PipelineService:
                 if isinstance(transcript_result, JSONResponse):
                     error_content = json.loads(transcript_result.body.decode())
                     raise Exception(
-                        error_content.get("error", "Unknown error during transcript fetch")
+                        error_content.get(
+                            "error", "Unknown error during transcript fetch"
+                        )
                     )
                 transcripts_fetched += 1
                 from_cache = transcript_result.get("source") == "database_cache"
@@ -650,13 +729,15 @@ class PipelineService:
                         raise Exception(
                             "Transcript was not saved to database (verify failed after cache)"
                         )
-                results.append({
-                    "youtube_id": youtube_id,
-                    "status": "success",
-                    "source": transcript_result.get("source"),
-                    "from_cache": from_cache,
-                    "saved_to_db": from_cache or True,
-                })
+                results.append(
+                    {
+                        "youtube_id": youtube_id,
+                        "status": "success",
+                        "source": transcript_result.get("source"),
+                        "from_cache": from_cache,
+                        "saved_to_db": from_cache or True,
+                    }
+                )
                 text_len = len(
                     transcript_result.get("transcript")
                     or transcript_result.get("content")
@@ -669,6 +750,10 @@ class PipelineService:
                     from_cache,
                     text_len,
                 )
+                _append_pipeline_debug(
+                    f"Transcript OK for {yid} — source={transcript_result.get('source')}, "
+                    f"from_cache={from_cache}, removed from queue."
+                )
                 cursor.execute(
                     "DELETE FROM video_queue WHERE youtube_id = ?", (youtube_id,)
                 )
@@ -677,11 +762,13 @@ class PipelineService:
                 failed_this_run.add(yid)
                 if not include_whisper_items and self._is_whisper_required_error(e):
                     skipped_whisper += 1
-                    results.append({
-                        "youtube_id": youtube_id,
-                        "status": "skipped_requires_whisper",
-                        "error": str(e),
-                    })
+                    results.append(
+                        {
+                            "youtube_id": youtube_id,
+                            "status": "skipped_requires_whisper",
+                            "error": str(e),
+                        }
+                    )
                     cursor.execute(
                         "UPDATE video_queue SET transcript_available = 0 WHERE youtube_id = ?",
                         (yid,),
@@ -692,13 +779,18 @@ class PipelineService:
                         youtube_id,
                         e,
                     )
+                    _append_pipeline_debug(
+                        f"Skipped {yid} on fetch — Whisper required: {e}"
+                    )
                     continue
                 transcripts_failed += 1
-                results.append({
-                    "youtube_id": youtube_id,
-                    "status": "failed",
-                    "error": str(e),
-                })
+                results.append(
+                    {
+                        "youtube_id": youtube_id,
+                        "status": "failed",
+                        "error": str(e),
+                    }
+                )
                 # Mark as transcript_available=0 so SKIP_WHISPER mode ignores it next run.
                 # It stays in the queue and will be retried when USE_WHISPER mode is active.
                 cursor.execute(
@@ -710,6 +802,9 @@ class PipelineService:
                     "Transcript fetch failed for youtube_id=%s; marked transcript_available=0 in queue: %s",
                     youtube_id,
                     e,
+                )
+                _append_pipeline_debug(
+                    f"Transcript fetch failed for {yid}, marked Whisper-required in queue: {e}"
                 )
             time.sleep(RATE_LIMIT_MS / 1000.0)
 
@@ -744,10 +839,9 @@ class PipelineService:
                     "(queue_mode=Skip Whisper)."
                 )
                 payload["error_code"] = "NO_ELIGIBLE_TRANSCRIPTS_WITH_WHISPER_DISABLED"
+            _append_pipeline_debug(f"Transcript fetch finished with failure: {message}")
             return payload
-        message = (
-            f"Processed {attempts} attempt(s); fetched {transcripts_fetched} (requested up to {amount})"
-        )
+        message = f"Processed {attempts} attempt(s); fetched {transcripts_fetched} (requested up to {amount})"
         if skipped_whisper:
             message += f"; skipped {skipped_whisper} Whisper-required video(s)"
         response = {
@@ -764,6 +858,7 @@ class PipelineService:
                 "videos_added": auto_build_added,
                 "channel_url": channel_url,
             }
+        _append_pipeline_debug(f"Transcript fetch finished OK: {message}")
         return response
 
     def _resolve_journalist_instance(self, journalist: Journalist):
@@ -788,7 +883,9 @@ class PipelineService:
                 bio=journalist_instance.get_bio(),
                 description=journalist_instance.get_description(),
             )
-            journalist_data = journalist_mgr.get_journalist(journalist_instance.FULL_NAME)
+            journalist_data = journalist_mgr.get_journalist(
+                journalist_instance.FULL_NAME
+            )
         if not journalist_data:
             raise ValueError(
                 f"Failed to create or retrieve journalist {journalist_instance.FULL_NAME}"
@@ -804,7 +901,9 @@ class PipelineService:
         tone: Tone,
         article_type: ArticleType,
     ) -> str:
-        base_context = journalist_instance.load_context(tone=tone, article_type=article_type)
+        base_context = journalist_instance.load_context(
+            tone=tone, article_type=article_type
+        )
         source_link_context = (
             "SOURCE LINK METADATA:\n"
             f"- youtube_id: {youtube_id}\n"
@@ -885,7 +984,9 @@ class PipelineService:
                 "results": [],
             }
         try:
-            journalist_instance, journalist_id = self._resolve_journalist_instance(journalist)
+            journalist_instance, journalist_id = self._resolve_journalist_instance(
+                journalist
+            )
         except ValueError as e:
             raise ValueError(str(e)) from e
         cursor = db.cursor
@@ -938,16 +1039,22 @@ class PipelineService:
                     """SELECT COUNT(*) FROM transcripts t
                        LEFT JOIN articles a ON t.id = a.transcript_id
                        WHERE a.id IS NULL AND t.youtube_id IS NOT NULL AND t.youtube_id IN ("""
-                    + ",".join(["?"] * len(skip_youtube_ids)) + ")",
+                    + ",".join(["?"] * len(skip_youtube_ids))
+                    + ")",
                     tuple(skip_youtube_ids),
                 )
                 excluded_by_wp = cursor.fetchone()[0]
-            excluded_msg = f"; {excluded_by_wp} excluded (already on WordPress)" if excluded_by_wp else ""
+            excluded_msg = (
+                f"; {excluded_by_wp} excluded (already on WordPress)"
+                if excluded_by_wp
+                else ""
+            )
             message = (
                 "No transcripts eligible for article write from anchors: "
                 f"{with_anchors_without_article} with anchors and no article; "
                 f"{without_article} total without articles{excluded_msg}"
-                if without_article or excluded_by_wp else "No transcripts found in database"
+                if without_article or excluded_by_wp
+                else "No transcripts found in database"
             )
             return {
                 "success": False,
@@ -960,7 +1067,9 @@ class PipelineService:
                     "transcripts_without_article": without_article,
                     "transcripts_with_anchors_without_article": with_anchors_without_article,
                     "excluded_by_wordpress": excluded_by_wp,
-                    "skip_youtube_ids_count": len(skip_youtube_ids) if skip_youtube_ids else 0,
+                    "skip_youtube_ids_count": (
+                        len(skip_youtube_ids) if skip_youtube_ids else 0
+                    ),
                 },
             }
         results = []
@@ -980,7 +1089,9 @@ class PipelineService:
             transcript_id, committee, youtube_id = row[0], row[1], row[2]
             try:
                 if not youtube_id:
-                    raise ValueError("Cannot build anchor context: transcript has no youtube_id")
+                    raise ValueError(
+                        "Cannot build anchor context: transcript has no youtube_id"
+                    )
                 anchor_context = self.build_article_context_from_anchors(youtube_id)
                 if not anchor_context:
                     raise ValueError(
@@ -1023,20 +1134,24 @@ class PipelineService:
                     )
                 articles_generated += 1
                 article_ids.append(new_id)
-                results.append({
-                    "youtube_id": youtube_id,
-                    "transcript_id": transcript_id,
-                    "status": "success",
-                    "title": article_result.get("title", "Untitled Article"),
-                })
+                results.append(
+                    {
+                        "youtube_id": youtube_id,
+                        "transcript_id": transcript_id,
+                        "status": "success",
+                        "title": article_result.get("title", "Untitled Article"),
+                    }
+                )
             except ArticleGenerationError as e:
                 articles_failed += 1
-                results.append({
-                    "youtube_id": youtube_id,
-                    "transcript_id": transcript_id,
-                    "status": "failed",
-                    "error": str(e),
-                })
+                results.append(
+                    {
+                        "youtube_id": youtube_id,
+                        "transcript_id": transcript_id,
+                        "status": "failed",
+                        "error": str(e),
+                    }
+                )
                 logger.warning(
                     "Pipeline article write failed (empty or rejected xAI body) youtube_id=%s: %s",
                     youtube_id,
@@ -1044,8 +1159,12 @@ class PipelineService:
                 )
             except Exception as e:
                 articles_failed += 1
-                results.append({"youtube_id": youtube_id, "status": "failed", "error": str(e)})
-                logger.warning("Pipeline article write failed for youtube_id=%s: %s", youtube_id, e)
+                results.append(
+                    {"youtube_id": youtube_id, "status": "failed", "error": str(e)}
+                )
+                logger.warning(
+                    "Pipeline article write failed for youtube_id=%s: %s", youtube_id, e
+                )
         return {
             "success": True,
             "message": f"Processed {len(transcripts)} transcripts",
@@ -1327,7 +1446,9 @@ class PipelineService:
                 "youtube_id": youtube_id,
             }
         transcript_id = transcript_data[0]
-        committee = (transcript_data[1] or "Unknown") if len(transcript_data) > 1 else "Unknown"
+        committee = (
+            (transcript_data[1] or "Unknown") if len(transcript_data) > 1 else "Unknown"
+        )
 
         article_id = article["id"] if article else None
         anchor_context = self.build_article_context_from_anchors(youtube_id)
@@ -1342,7 +1463,9 @@ class PipelineService:
         summary_bullets = self.get_latest_executive_summary_bullets(youtube_id)
 
         try:
-            journalist_instance, journalist_id = self._resolve_journalist_instance(journalist)
+            journalist_instance, journalist_id = self._resolve_journalist_instance(
+                journalist
+            )
         except ValueError as e:
             return {
                 "success": False,
@@ -1496,11 +1619,21 @@ class PipelineService:
                 )
             except Exception as e:
                 results["errors"].append({"id": article["id"], "error": str(e)})
-                logger.warning("Pipeline bullet points failed for article id=%s: %s", article["id"], e)
+                logger.warning(
+                    "Pipeline bullet points failed for article id=%s: %s",
+                    article["id"],
+                    e,
+                )
                 continue
             if result.get("error"):
-                results["errors"].append({"id": article["id"], "error": result["error"]})
-                logger.warning("Pipeline bullet points error for article id=%s: %s", article["id"], result["error"])
+                results["errors"].append(
+                    {"id": article["id"], "error": result["error"]}
+                )
+                logger.warning(
+                    "Pipeline bullet points error for article id=%s: %s",
+                    article["id"],
+                    result["error"],
+                )
                 continue
             db.update_article_bullet_points(article["id"], result["bullet_points"])
             results["processed"] += 1
@@ -1715,13 +1848,17 @@ class PipelineService:
             article_id = row[0]
             title = row[1]
             try:
-                db.cursor.execute("SELECT id FROM art WHERE article_id = ?", (article_id,))
+                db.cursor.execute(
+                    "SELECT id FROM art WHERE article_id = ?", (article_id,)
+                )
                 if db.cursor.fetchone():
-                    results.append({
-                        "article_id": article_id,
-                        "status": "skipped",
-                        "reason": "Art exists",
-                    })
+                    results.append(
+                        {
+                            "article_id": article_id,
+                            "status": "skipped",
+                            "reason": "Art exists",
+                        }
+                    )
                     continue
                 item_result = self.generate_image_for_article(
                     article_id,
@@ -1730,31 +1867,45 @@ class PipelineService:
                     snippet_text_model=snippet_text_model,
                 )
                 if item_result.get("skipped"):
-                    results.append({
-                        "article_id": article_id,
-                        "status": "skipped",
-                        "reason": item_result.get("reason", "Art exists"),
-                    })
+                    results.append(
+                        {
+                            "article_id": article_id,
+                            "status": "skipped",
+                            "reason": item_result.get("reason", "Art exists"),
+                        }
+                    )
                     continue
                 if item_result.get("success"):
                     images_generated += 1
-                    results.append({
-                        "article_id": article_id,
-                        "status": "success",
-                        "art_id": item_result.get("art_id"),
-                        "title": item_result.get("title") or title,
-                    })
+                    results.append(
+                        {
+                            "article_id": article_id,
+                            "status": "success",
+                            "art_id": item_result.get("art_id"),
+                            "title": item_result.get("title") or title,
+                        }
+                    )
                 else:
                     images_failed += 1
-                    results.append({
-                        "article_id": article_id,
-                        "status": "failed",
-                        "error": item_result.get("error", "Image generation failed"),
-                    })
+                    results.append(
+                        {
+                            "article_id": article_id,
+                            "status": "failed",
+                            "error": item_result.get(
+                                "error", "Image generation failed"
+                            ),
+                        }
+                    )
             except Exception as e:
                 images_failed += 1
-                results.append({"article_id": article_id, "status": "failed", "error": str(e)})
-                logger.warning("Pipeline image generate failed for article_id=%s: %s", article_id, e)
+                results.append(
+                    {"article_id": article_id, "status": "failed", "error": str(e)}
+                )
+                logger.warning(
+                    "Pipeline image generate failed for article_id=%s: %s",
+                    article_id,
+                    e,
+                )
         return {
             "success": True,
             "message": f"Processed {len(articles)} articles",
@@ -1901,9 +2052,11 @@ class PipelineService:
             "transcript_chars=%d meeting_date=%s",
             youtube_id,
             extractor.value,
-            model_override.value
-            if model_override
-            else (gemma.MODEL.value if gemma.MODEL is not None else "default"),
+            (
+                model_override.value
+                if model_override
+                else (gemma.MODEL.value if gemma.MODEL is not None else "default")
+            ),
             len(transcript_content),
             meeting_date,
         )
@@ -1949,7 +2102,8 @@ class PipelineService:
             )
             return {
                 "success": False,
-                "message": envelope.get("message") or f"{extractor.value} extraction failed",
+                "message": envelope.get("message")
+                or f"{extractor.value} extraction failed",
                 "youtube_id": youtube_id,
                 "extractor": extractor.value,
                 "run_id": envelope.get("run_id"),
@@ -2047,7 +2201,11 @@ class PipelineService:
             db.update_article_committee(youtube_id, committee_value)
         result: Dict[str, Any] = {
             "success": True,
-            "message": "Extraction complete" if persist else "Extraction complete (not persisted)",
+            "message": (
+                "Extraction complete"
+                if persist
+                else "Extraction complete (not persisted)"
+            ),
             "youtube_id": youtube_id,
             "extractor": extractor.value,
             "run_id": run_id,
@@ -2070,7 +2228,7 @@ class PipelineService:
                 for b in (data.get("executive_summary_bullets") or [])
                 if isinstance(b, str) and b.strip()
             ]
-            result["unresolved_audit_notes"] = self._unresolved_audit_notes_from_envelope(
-                data
+            result["unresolved_audit_notes"] = (
+                self._unresolved_audit_notes_from_envelope(data)
             )
         return result

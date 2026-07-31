@@ -2,6 +2,7 @@
 .env.dev
 .env.production
 fr-mirror.db
+/.pytest_cache/
 
 # Google OAuth credentials (sensitive)
 client_secret.json

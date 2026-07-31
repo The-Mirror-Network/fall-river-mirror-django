@@ -196,7 +196,7 @@ Both modes use the same [`docker-compose.yml`](docker-compose.yml); pass `--prof
 
 - `POST /article/generate/{journalist}/{tone}/{article_type}/{youtube_id}` — Generate from extracted anchors for a YouTube video
 - `POST /article/write/{amount_of_articles}` — Batch write pipeline helper
-- `POST /article/create/manually` — Generate a preview article from extracted anchors (`youtube_id` and optional query params; see `/docs`)
+- `POST /article/create/preview` — Preview article generation (JSON only; does not write to the DB). Requires a cached transcript for `youtube_id` (use `GET /transcript/fetch/{youtube_id}` first if missing); queue membership alone is not sufficient. See `/docs` for optional query params.
 
 ### Transcript management
 
@@ -723,8 +723,8 @@ curl -X POST "http://localhost:3004/article/generate/FRJ1/professional/news/VjaU
 # Get a transcript (will cache automatically)
 curl "http://localhost:3004/transcript/fetch/VjaU4DAxP6s"
 
-# Preview-generate from an existing transcript (query params — see /docs)
-curl -X POST "http://localhost:3004/article/create/manually?youtube_id=VjaU4DAxP6s&journalist=FR_J1"
+# Preview-generate (requires cached transcript — see fetch above; JSON only, not persisted)
+curl -X POST "http://localhost:3004/article/create/preview?youtube_id=VjaU4DAxP6s&journalist=FR_J1"
 ```
 
 ### Debugging tips

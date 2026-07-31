@@ -492,9 +492,19 @@ def generate_article_from_strings(
         raise HTTPException(status_code=500, detail=f"Failed to generate article: {str(e)}")
 
 
-@router.post("/article/create/manually")
-def generate_article(
-    youtube_id: str,
+@router.post("/article/create/preview")
+def preview_article(
+    # Query(...) marks this as a URL query param (?youtube_id=...) not a JSON body field,
+    # and the description shows up in Swagger at /docs. ... means required.
+    youtube_id: str = Query(
+        ...,
+        description=(
+            "YouTube video id (11 characters). Must already exist in the "
+            "transcripts table with non-empty content — queue membership is "
+            "not enough. Fetch first via GET /transcript/fetch/{youtube_id} "
+            "if needed."
+        ),
+    ),
     additional_context: str = "",
     journalist: Journalist = Journalist.FR_J1,
     tone: Tone = Tone.PROFESSIONAL,
@@ -518,11 +528,16 @@ def generate_article(
     ),
     deps: AppDependencies = Depends(AppDependencies),
 ) -> Dict[str, Any]:
-    """Preview article generation: extract anchors and write the article in memory only.
+    """Preview article generation — returns JSON only; does not write to the database.
 
-    Shared pipeline defaults for journalist, tone, article_type, extractor,
-    extractor_text_model, and journalist_text_model. Neither anchors nor the
-    article are persisted.
+    Requires a stored transcript: ``youtube_id`` must already exist in the
+    ``transcripts`` table with non-empty ``content``. Queue membership is not
+    enough — fetch first via ``GET /transcript/fetch/{youtube_id}`` if needed.
+
+    Extracts anchors in memory and generates an article for the given
+    ``youtube_id``. Response includes ``article_title``, ``article_content``,
+    and related metadata with ``persisted: false``. Neither anchors nor the
+    article are inserted into SQLite; use the pipeline write endpoints to persist.
     """
     try:
         pipeline = deps.pipeline_service
