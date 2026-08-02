@@ -1,9 +1,11 @@
 [Unit]
-Description=6:00 AM Eastern — regenerate loop
+Description=Regenerate 6am–11pm Eastern (hourly)
 
 [Timer]
-OnCalendar=*-*-* 06:00:00 America/New_York
+# Every hour from 6:00am through 11:00pm Eastern
+OnCalendar=*-*-* 06..23:00:00 America/New_York
 Persistent=true
+AccuracySec=1min
 
 [Install]
 WantedBy=timers.target

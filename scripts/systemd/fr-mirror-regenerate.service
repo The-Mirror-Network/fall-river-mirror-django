@@ -1,7 +1,7 @@
 [Unit]
-Description=FR Mirror regenerate backlog loop
+Description=FR Mirror daytime regenerate (1 transcript without anchors)
 
 [Service]
-Type=simple
-ExecStart=@REPO@/scripts/regenerate-loop.sh
-TimeoutStartSec=18h
+Type=oneshot
+ExecStart=/usr/bin/curl -sf -X POST "http://127.0.0.1:3004/pipeline/regenerate/1?journalist=FRJ1&tone=professional&article_type=sequential_news&image_model=gpt-image-1&sync_to_wordpress=true"
+TimeoutStartSec=6h
