@@ -585,11 +585,15 @@ class GemmaNye(BaseExtractor):
             first_pass_anchors_json = json.dumps(
                 draft_anchors or [], ensure_ascii=False, indent=2
             )
+            gap_windows = self._compute_gap_windows(
+                draft_anchors or [], video_duration
+            )
             user_message = self._render_named_user_prompt(
                 extract_user_suffix,
                 youtube_video_id=youtube_video_id,
                 meeting_date=meeting_date,
                 draft_anchors_json=first_pass_anchors_json,
+                gap_windows=gap_windows,
             )
         else:
             extract_system_suffix = self._EXTRACT_SYSTEM_SUFFIX
@@ -811,6 +815,78 @@ class GemmaNye(BaseExtractor):
             return (1 if seconds is None else 0, seconds or 0)
 
         return sorted(anchors, key=sort_key)
+
+    # Interior stretches longer than this with no first-pass anchor are
+    # handed to the gap-audit pass as explicit windows it must scan.
+    _GAP_WINDOW_THRESHOLD_SECONDS: ClassVar[int] = 480
+
+    @classmethod
+    def _compute_gap_windows(
+        cls,
+        first_pass_anchors: List[Dict[str, Any]],
+        video_duration: str = "unknown",
+        threshold_seconds: Optional[int] = None,
+    ) -> str:
+        """Deterministically list coverage holes in the first-pass anchors.
+
+        The gap-audit LLM pass repeatedly failed to *find* gaps on its own
+        (20-minute holes in long meetings went unfilled), so gap detection is
+        done here in code — plain arithmetic over the first-pass timestamps —
+        and the resulting windows are injected into the second-pass user
+        prompt as an explicit scan list the model cannot skip.
+
+        Returns a newline-separated bullet list like
+        ``- 1:13:48 – 1:35:30 (21m 42s uncovered)``, including a leading
+        window before the first anchor and a trailing window between the last
+        anchor and ``video_duration`` when those exceed the threshold. Returns
+        a "no gaps" sentence when coverage is dense.
+        """
+        threshold = (
+            cls._GAP_WINDOW_THRESHOLD_SECONDS
+            if threshold_seconds is None
+            else threshold_seconds
+        )
+        seconds = sorted(
+            s
+            for s in (
+                cls.parse_timestamp_to_seconds(a.get("timestamp_string"))
+                for a in first_pass_anchors
+            )
+            if s is not None
+        )
+        if not seconds:
+            return (
+                "No first-pass timestamps were parseable — treat the ENTIRE "
+                "transcript as one coverage gap and extract throughout."
+            )
+
+        bounds: List[tuple[int, int]] = []
+        if seconds[0] > threshold:
+            bounds.append((0, seconds[0]))
+        for prev, nxt in zip(seconds, seconds[1:]):
+            if nxt - prev > threshold:
+                bounds.append((prev, nxt))
+        duration_seconds = cls.parse_timestamp_to_seconds(video_duration)
+        if duration_seconds and duration_seconds - seconds[-1] > threshold:
+            bounds.append((seconds[-1], duration_seconds))
+
+        if not bounds:
+            return (
+                "No coverage gaps larger than "
+                f"{threshold // 60} minutes were detected. Run the mandatory "
+                "opening check, then add only anchors for facts the first "
+                "pass clearly missed."
+            )
+
+        lines = []
+        for start, end in bounds:
+            span = end - start
+            lines.append(
+                f"- {cls.format_timestamp_colon(start)} – "
+                f"{cls.format_timestamp_colon(end)} "
+                f"({span // 60}m {span % 60:02d}s uncovered)"
+            )
+        return "\n".join(lines)
 
     @staticmethod
     def parse_timestamp_to_seconds(ts: Optional[str]) -> Optional[int]:

@@ -247,17 +247,7 @@ async def run_data_pipeline(
         )
         return status
 
-    # Fetch WordPress article youtube_ids once: skip these everywhere (don't queue, don't pull transcript)
-    on_wp_ids = set()
-    if deps.wordpress_sync_service:
-        try:
-            on_wp_ids = deps.wordpress_sync_service.get_article_youtube_ids()
-        except Exception as e:
-            logger.warning(
-                "Pipeline: get_article_youtube_ids failed (proceeding with empty skip set): %s",
-                e,
-            )
-
+    # WordPress IDs are used only at sync time (update/upsert), not to skip channel work.
     try:
         skip_queue_build = queue_mode == PipelineQueueMode.SKIP_WHISPER
         if skip_queue_build:
@@ -275,7 +265,7 @@ async def run_data_pipeline(
             profiler.begin_stage("queue_build")
             try:
                 aggregated["queue_build"] = await pipeline.run_build_queue(
-                    channel_url, amount, skip_youtube_ids_on_wp=on_wp_ids
+                    channel_url, amount, skip_youtube_ids_on_wp=set()
                 )
                 profiler.end_stage(
                     "queue_build",
@@ -291,20 +281,18 @@ async def run_data_pipeline(
                 )
                 return aggregated
 
-        # Skip Whisper: no initial queue build; fetch skips Whisper-required items and
-        # may still auto-build caption-eligible queue items when auto_build=True.
-        auto_build_for_fetch = auto_build
         include_whisper_items = queue_mode == PipelineQueueMode.USE_WHISPER
         profiler.mark_ready()
         profiler.begin_stage("transcript_fetch")
+        pipeline_targets: list[str] = []
         try:
-            aggregated["transcript_fetch"] = await pipeline.run_bulk_fetch_transcripts(
+            prepare_result = await pipeline.run_channel_first_prepare(
                 amount,
-                auto_build_for_fetch,
                 channel_url,
-                skip_youtube_ids_on_wp=on_wp_ids,
                 include_whisper_items=include_whisper_items,
             )
+            pipeline_targets = list(prepare_result.get("target_youtube_ids") or [])
+            aggregated["transcript_fetch"] = prepare_result
             profiler.end_stage(
                 "transcript_fetch",
                 log_step_outcome("transcript_fetch", aggregated["transcript_fetch"]),
@@ -312,7 +300,7 @@ async def run_data_pipeline(
         except Exception as e:
             aggregated["success"] = False
             aggregated["transcript_fetch"] = {"error": str(e)}
-            logger.error(f"Pipeline transcript fetch failed: {e}")
+            logger.error(f"Pipeline channel-first prepare failed: {e}")
             profiler.end_stage(
                 "transcript_fetch",
                 log_step_outcome("transcript_fetch", aggregated["transcript_fetch"]),
@@ -322,18 +310,20 @@ async def run_data_pipeline(
         if not aggregated["transcript_fetch"].get("success"):
             aggregated["success"] = False
             logger.error(
-                "Pipeline stopping: no transcripts fetched this run: %s",
-                aggregated["transcript_fetch"].get("message", "transcripts_fetched=0"),
+                "Pipeline stopping: no targets selected this run: %s",
+                aggregated["transcript_fetch"].get("message", "no targets"),
             )
             return aggregated
 
+        target_count = len(pipeline_targets)
         profiler.begin_stage("anchor_extract")
         try:
             aggregated["anchor_extract"] = await pipeline.run_bulk_extract_anchors(
-                amount,
+                target_count,
                 extractor=extractor,
                 text_model=extractor_text_model,
-                skip_youtube_ids=on_wp_ids or None,
+                skip_youtube_ids=None,
+                only_youtube_ids=pipeline_targets,
             )
             profiler.end_stage(
                 "anchor_extract",
@@ -351,13 +341,13 @@ async def run_data_pipeline(
 
         profiler.begin_stage("article_write")
         try:
-            # Write articles for all transcripts that don't have one (1:1). WordPress skip is only when syncing.
             aggregated["article_write"] = await pipeline.run_bulk_write_articles(
-                amount,
+                target_count,
                 journalist,
                 tone,
                 article_type,
                 skip_youtube_ids=None,
+                only_youtube_ids=pipeline_targets,
                 text_model=resolved_journalist_text_model,
             )
             profiler.end_stage(
@@ -394,10 +384,11 @@ async def run_data_pipeline(
         profiler.begin_stage("image_generate")
         try:
             aggregated["image_generate"] = pipeline.run_image_batch(
-                amount,
+                target_count,
                 artist,
                 resolved_image_model,
                 snippet_text_model=snippet_text_model,
+                only_youtube_ids=pipeline_targets,
             )
             profiler.end_stage(
                 "image_generate",
@@ -417,69 +408,57 @@ async def run_data_pipeline(
         if sync_to_wordpress and deps.database:
             wp_svc = deps.wordpress_sync_service
             if wp_svc:
-                image_results = (aggregated.get("image_generate") or {}).get(
-                    "results"
-                ) or []
-                article_ids = [
-                    r["article_id"]
-                    for r in image_results
-                    if r.get("status") == "success" and "article_id" in r
-                ]
                 synced = 0
-                skipped_existing = 0
+                updated = 0
+                created = 0
                 failed = 0
                 errors = []
                 try:
-                    if not article_ids:
+                    if not pipeline_targets:
                         logger.info(
-                            "Pipeline WordPress sync skipped: no newly imaged articles to sync"
+                            "Pipeline WordPress sync skipped: no pipeline targets"
                         )
-                    for aid in article_ids:
+                    for youtube_id in pipeline_targets:
+                        yid = (youtube_id or "").strip()
+                        if not yid:
+                            continue
                         try:
                             _wp_perf = time.perf_counter()
-                            result = wp_svc.sync_one_article(aid)
-                            _wp_youtube_id = None
-                            try:
-                                deps.database.cursor.execute(
-                                    "SELECT youtube_id FROM articles WHERE id = ? LIMIT 1",
-                                    (aid,),
-                                )
-                                _wp_row = deps.database.cursor.fetchone()
-                                if _wp_row:
-                                    _wp_youtube_id = _wp_row[0]
-                            except Exception:
-                                _wp_youtube_id = None
+                            result = wp_svc.sync_regenerated_article_to_wordpress(yid)
                             run_logging.record_stage(
-                                _wp_youtube_id,
+                                yid,
                                 "wordpress_sync",
                                 "WordPress publish",
                                 time.perf_counter() - _wp_perf,
                             )
-                            if result.get("success") and result.get("skipped"):
-                                skipped_existing += 1
-                            elif result.get("success"):
+                            if result.get("success"):
                                 synced += 1
+                                if result.get("created"):
+                                    created += 1
+                                else:
+                                    updated += 1
                             else:
                                 failed += 1
                                 err_msg = result.get("error", "Unknown error")
-                                errors.append({"article_id": aid, "error": err_msg})
+                                errors.append({"youtube_id": yid, "error": err_msg})
                                 logger.warning(
-                                    "Pipeline WordPress sync failed for article %s: %s",
-                                    aid,
+                                    "Pipeline WordPress sync failed for youtube_id=%s: %s",
+                                    yid,
                                     err_msg,
                                 )
                         except Exception as e:
                             failed += 1
-                            errors.append({"article_id": aid, "error": str(e)})
+                            errors.append({"youtube_id": yid, "error": str(e)})
                             logger.error(
-                                "Pipeline WordPress sync raised for article %s: %s",
-                                aid,
+                                "Pipeline WordPress sync raised for youtube_id=%s: %s",
+                                yid,
                                 e,
                                 exc_info=True,
                             )
                     aggregated["wordpress_sync"] = {
                         "synced": synced,
-                        "skipped_existing": skipped_existing,
+                        "updated": updated,
+                        "created": created,
                         "failed": failed,
                         "errors": errors,
                     }
@@ -492,7 +471,8 @@ async def run_data_pipeline(
                     aggregated["wordpress_sync"] = {
                         "error": str(e),
                         "synced": synced,
-                        "skipped_existing": skipped_existing,
+                        "updated": updated,
+                        "created": created,
                         "failed": failed,
                         "errors": errors,
                     }

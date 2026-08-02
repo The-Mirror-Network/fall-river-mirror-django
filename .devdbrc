@@ -3,5 +3,9 @@
     "name": "fr-mirror-local",
     "type": "sqlite",
     "path": "/home/ron/development/rivedge-wordpress/04-fr-mirror/app/data/fr-mirror.db"
+  },
+  {
+    "type": "sqlite",
+    "path": "/home/ron/fall-river-mirror/app/data/fr-mirror.db"
   }
 ]

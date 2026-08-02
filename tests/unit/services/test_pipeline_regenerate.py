@@ -186,3 +186,35 @@ async def test_bulk_extract_anchors_reports_requested_vs_found(temp_database):
     assert result["anchors_extracted"] == 3
     assert "Requested 8" in result["message"]
     assert "found 3" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_bulk_extract_anchors_with_only_youtube_ids_passes_sql_bindings(temp_database):
+    """Channel-first pipeline passes only_youtube_ids without skip_youtube_ids."""
+    db = temp_database
+    db.cursor.execute(
+        "INSERT INTO transcripts (youtube_id, content) VALUES (?, ?)",
+        ("target-vid", "transcript body"),
+    )
+    db.cursor.execute(
+        "INSERT INTO transcripts (youtube_id, content) VALUES (?, ?)",
+        ("other-vid", "other body"),
+    )
+    db.conn.commit()
+
+    service = PipelineService(db, None, None, None)
+
+    def fake_extract(youtube_id, **_kwargs):
+        return {"success": True, "youtube_id": youtube_id}
+
+    with patch.object(service, "run_extract_anchors", side_effect=fake_extract):
+        result = await service.run_bulk_extract_anchors(
+            1,
+            skip_youtube_ids=None,
+            only_youtube_ids=["target-vid"],
+        )
+
+    assert result["success"] is True
+    assert result["found_without_anchors"] == 1
+    assert result["processed"] == 1
+    assert result["results"][0]["youtube_id"] == "target-vid"

@@ -489,9 +489,12 @@ class PipelineService:
 
         **Async** method; performs blocking sleeps and sync DB/API work between iterations.
 
-        Works through ``video_queue`` in priority order: videos that need
-        Whisper (``transcript_available=0``) are attempted first because they
-        are slower; caption-only videos follow.  A 5-second rate-limit delay
+        Works through ``video_queue`` in queue-id order (``ORDER BY T1.id
+        ASC``). The channel scrape inserts videos newest-first (YouTube's
+        uploads playlist order), so the lowest queue id within a batch is the
+        newest video. Videos that need Whisper (``transcript_available=0``)
+        are attempted first because they are slower; caption-only videos
+        follow.  A 5-second rate-limit delay
         is applied between each attempt to avoid hammering the YouTube API or
         Whisper service.
 
@@ -861,6 +864,274 @@ class PipelineService:
         _append_pipeline_debug(f"Transcript fetch finished OK: {message}")
         return response
 
+    @staticmethod
+    def _is_unplayable_video_error(exc: Exception) -> bool:
+        """True when YouTube reports the video cannot be fetched yet (e.g. upcoming live)."""
+        msg = str(exc).lower()
+        markers = (
+            "live event will begin",
+            "video unavailable",
+            "unplayable",
+            "private video",
+            "members-only",
+        )
+        return any(marker in msg for marker in markers)
+
+    def _transcript_exists(self, youtube_id: str) -> bool:
+        db = self._database
+        if not db:
+            return False
+        db.cursor.execute(
+            "SELECT 1 FROM transcripts WHERE youtube_id = ? LIMIT 1",
+            (youtube_id,),
+        )
+        return db.cursor.fetchone() is not None
+
+    def _transcript_needs_article(self, youtube_id: str) -> bool:
+        db = self._database
+        if not db:
+            return False
+        db.cursor.execute(
+            """
+            SELECT 1
+            FROM transcripts t
+            WHERE t.youtube_id = ?
+              AND NOT EXISTS (
+                SELECT 1 FROM articles a WHERE a.transcript_id = t.id
+              )
+            LIMIT 1
+            """,
+            (youtube_id,),
+        )
+        return db.cursor.fetchone() is not None
+
+    async def run_channel_first_prepare(
+        self,
+        amount: int,
+        channel_url: Optional[str] = None,
+        include_whisper_items: bool = True,
+    ) -> Dict[str, Any]:
+        """Select pipeline targets by walking the channel newest-first.
+
+        Priority 1: transcript in DB, no article yet — reuse transcript (no re-fetch).
+        Priority 2: no transcript — fetch from YouTube, then continue the pipeline.
+
+        WordPress presence is not used as a skip gate. Unplayable/upcoming-live
+        videos are skipped and removed from ``video_queue`` when present.
+        """
+        db = self._database
+        transcript_mgr = self._transcript_manager
+        if not db or not transcript_mgr:
+            return {
+                "success": False,
+                "message": "Database or transcript manager not available",
+                "target_youtube_ids": [],
+                "transcripts_fetched": 0,
+                "transcripts_reused": 0,
+                "transcripts_failed": 0,
+                "skipped_whisper": 0,
+                "results": [],
+            }
+        channel_url = channel_url or os.getenv("DEFAULT_YOUTUBE_CHANNEL_URL")
+        if not channel_url:
+            return {
+                "success": False,
+                "message": "channel_url is required",
+                "target_youtube_ids": [],
+                "transcripts_fetched": 0,
+                "transcripts_reused": 0,
+                "transcripts_failed": 0,
+                "skipped_whisper": 0,
+                "results": [],
+            }
+
+        try:
+            async with VideoQueueManager(db) as queue_manager:
+                channel_ids = await queue_manager.scrape_youtube_ids(channel_url, 0)
+        except Exception as e:
+            logger.error("Channel-first prepare: scrape failed: %s", e)
+            return {
+                "success": False,
+                "message": f"Failed to scrape channel: {e}",
+                "target_youtube_ids": [],
+                "transcripts_fetched": 0,
+                "transcripts_reused": 0,
+                "transcripts_failed": 0,
+                "skipped_whisper": 0,
+                "results": [],
+            }
+
+        targets: List[str] = []
+        results: List[Dict[str, Any]] = []
+        transcripts_fetched = 0
+        transcripts_reused = 0
+        transcripts_failed = 0
+        skipped_whisper = 0
+        RATE_LIMIT_MS = 5000
+        cursor = db.cursor
+
+        logger.info(
+            "Channel-first prepare: scraped=%s amount=%s include_whisper=%s",
+            len(channel_ids),
+            amount,
+            include_whisper_items,
+        )
+
+        for yid in channel_ids:
+            yid = (yid or "").strip()
+            if not yid:
+                continue
+            if self._transcript_needs_article(yid):
+                targets.append(yid)
+                transcripts_reused += 1
+                results.append({
+                    "youtube_id": yid,
+                    "status": "reused_transcript",
+                    "priority": 1,
+                    "message": "Transcript exists; finishing article pipeline",
+                })
+                logger.info(
+                    "Channel-first P1: youtube_id=%s transcript without article",
+                    yid,
+                )
+                if len(targets) >= amount:
+                    break
+
+        if len(targets) < amount:
+            async with VideoQueueManager(db) as queue_manager:
+                for yid in channel_ids:
+                    yid = (yid or "").strip()
+                    if not yid or yid in targets:
+                        continue
+                    if self._transcript_exists(yid):
+                        continue
+                    if not include_whisper_items and not queue_manager._check_captions(yid):
+                        skipped_whisper += 1
+                        results.append({
+                            "youtube_id": yid,
+                            "status": "skipped_requires_whisper",
+                            "priority": 2,
+                            "message": "No captions; Whisper disabled for this run",
+                        })
+                        logger.info(
+                            "Channel-first P2: skipping %s (captions unavailable, Skip Whisper)",
+                            yid,
+                        )
+                        continue
+                    try:
+                        _fetch_perf = time.perf_counter()
+                        transcript_result = transcript_mgr.get_transcript(
+                            yid, allow_whisper_fallback=include_whisper_items
+                        )
+                        if isinstance(transcript_result, JSONResponse):
+                            error_content = json.loads(transcript_result.body.decode())
+                            raise Exception(
+                                error_content.get(
+                                    "error", "Unknown error during transcript fetch"
+                                )
+                            )
+                        transcripts_fetched += 1
+                        from_cache = transcript_result.get("source") == "database_cache"
+                        run_logging.record_stage(
+                            yid,
+                            "transcript_fetch",
+                            "Transcript fetch (Whisper/captions)",
+                            time.perf_counter() - _fetch_perf,
+                            extra={
+                                "source": transcript_result.get("source"),
+                                "from_cache": from_cache,
+                            },
+                        )
+                        targets.append(yid)
+                        results.append({
+                            "youtube_id": yid,
+                            "status": "success",
+                            "priority": 2,
+                            "source": transcript_result.get("source"),
+                            "from_cache": from_cache,
+                            "saved_to_db": True,
+                        })
+                        logger.info(
+                            "Channel-first P2: fetched youtube_id=%s source=%s",
+                            yid,
+                            transcript_result.get("source"),
+                        )
+                        cursor.execute(
+                            "DELETE FROM video_queue WHERE youtube_id = ?", (yid,)
+                        )
+                        db.conn.commit()
+                        if len(targets) >= amount:
+                            break
+                    except Exception as e:
+                        if not include_whisper_items and self._is_whisper_required_error(e):
+                            skipped_whisper += 1
+                            results.append({
+                                "youtube_id": yid,
+                                "status": "skipped_requires_whisper",
+                                "priority": 2,
+                                "error": str(e),
+                            })
+                            continue
+                        transcripts_failed += 1
+                        results.append({
+                            "youtube_id": yid,
+                            "status": "failed",
+                            "priority": 2,
+                            "error": str(e),
+                        })
+                        if self._is_unplayable_video_error(e):
+                            cursor.execute(
+                                "DELETE FROM video_queue WHERE youtube_id = ?", (yid,)
+                            )
+                            db.conn.commit()
+                            logger.info(
+                                "Channel-first P2: removed unplayable %s from queue",
+                                yid,
+                            )
+                        logger.warning(
+                            "Channel-first P2: fetch failed youtube_id=%s: %s",
+                            yid,
+                            e,
+                        )
+                    time.sleep(RATE_LIMIT_MS / 1000.0)
+
+        if not targets:
+            message = (
+                "No pipeline targets: no transcripts without articles and no fetchable "
+                "uploads on the channel"
+            )
+            if skipped_whisper:
+                message += f"; skipped {skipped_whisper} caption-only candidate(s)"
+            if transcripts_failed:
+                message += f"; {transcripts_failed} fetch attempt(s) failed"
+            return {
+                "success": False,
+                "message": message,
+                "target_youtube_ids": [],
+                "transcripts_fetched": transcripts_fetched,
+                "transcripts_reused": transcripts_reused,
+                "transcripts_failed": transcripts_failed,
+                "skipped_whisper": skipped_whisper,
+                "results": results,
+            }
+
+        message = (
+            f"Selected {len(targets)} target(s): {transcripts_reused} reused transcript(s), "
+            f"{transcripts_fetched} newly fetched"
+        )
+        if transcripts_failed:
+            message += f"; {transcripts_failed} fetch attempt(s) failed"
+        return {
+            "success": True,
+            "message": message,
+            "target_youtube_ids": targets,
+            "transcripts_fetched": transcripts_fetched,
+            "transcripts_reused": transcripts_reused,
+            "transcripts_failed": transcripts_failed,
+            "skipped_whisper": skipped_whisper,
+            "results": results,
+        }
+
     def _resolve_journalist_instance(self, journalist: Journalist):
         """Return (journalist_instance, journalist_id). Raises ValueError if unknown."""
         journalist_mgr = self._journalist_manager
@@ -923,6 +1194,7 @@ class PipelineService:
         tone: Tone,
         article_type: ArticleType,
         skip_youtube_ids: Optional[Set[str]] = None,
+        only_youtube_ids: Optional[List[str]] = None,
         text_model: Optional[TextModel] = None,
     ) -> Dict[str, Any]:
         """Generate articles from extracted anchors using an AI journalist.
@@ -932,7 +1204,8 @@ class PipelineService:
 
         Selects up to ``amount`` transcripts that do not yet have a
         corresponding article (``LEFT JOIN articles … WHERE a.id IS NULL``)
-        and that already have anchor rows. For each transcript, this stage
+        and that already have anchor rows, newest first (``ORDER BY t.id
+        DESC``) so fresh meetings are written before old backlog. For each transcript, this stage
         builds context from the latest anchor run (executive summary + factual
         anchors) and sends that context to the journalist for article writing.
 
@@ -945,6 +1218,9 @@ class PipelineService:
             article_type: Article format/type (e.g. ``ArticleType.STANDARD``).
             skip_youtube_ids: YouTube IDs whose transcripts should be ignored
                 because the corresponding article already exists on WordPress.
+            only_youtube_ids: When set, restrict article writes to these YouTube
+                IDs (e.g. videos just extracted in the same pipeline run). When
+                ``None``, select eligible transcripts from the database.
             text_model: Optional unified :class:`TextModel` member selecting
                 which provider + model the journalist should use to generate
                 article bodies. When ``None``, the journalist's built-in
@@ -990,6 +1266,14 @@ class PipelineService:
         except ValueError as e:
             raise ValueError(str(e)) from e
         cursor = db.cursor
+        only_clause = ""
+        only_params: tuple = ()
+        if only_youtube_ids:
+            cleaned = [yid.strip() for yid in only_youtube_ids if (yid or "").strip()]
+            if cleaned:
+                placeholders = ",".join(["?"] * len(cleaned))
+                only_clause = f" AND t.youtube_id IN ({placeholders})"
+                only_params = tuple(cleaned)
         if skip_youtube_ids:
             placeholders = ",".join(["?"] * len(skip_youtube_ids))
             cursor.execute(
@@ -1001,22 +1285,24 @@ class PipelineService:
                         SELECT 1 FROM anchors an WHERE an.youtube_id = t.youtube_id
                      )
                      AND (t.youtube_id IS NULL OR t.youtube_id NOT IN ({placeholders}))
-                   ORDER BY t.id ASC
+                     {only_clause}
+                   ORDER BY t.id DESC
                    LIMIT ?""",
-                (*skip_youtube_ids, amount),
+                (*skip_youtube_ids, *only_params, amount),
             )
         else:
             cursor.execute(
-                """SELECT t.id, t.committee, t.youtube_id
+                f"""SELECT t.id, t.committee, t.youtube_id
                    FROM transcripts t
                    LEFT JOIN articles a ON t.id = a.transcript_id
                    WHERE a.id IS NULL
                      AND EXISTS (
                         SELECT 1 FROM anchors an WHERE an.youtube_id = t.youtube_id
                      )
-                   ORDER BY t.id ASC
+                     {only_clause}
+                   ORDER BY t.id DESC
                    LIMIT ?""",
-                (amount,),
+                (*only_params, amount),
             )
         transcripts = cursor.fetchall()
         if not transcripts:
@@ -1181,6 +1467,7 @@ class PipelineService:
         extractor: Extractor = Extractor.GEMMA_NYE,
         text_model: Optional[TextModel] = None,
         skip_youtube_ids: Optional[Set[str]] = None,
+        only_youtube_ids: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Extract anchors for transcripts that have no anchor rows yet.
 
@@ -1201,6 +1488,8 @@ class PipelineService:
                 passes. When ``None``, the extractor's class default applies.
             skip_youtube_ids: YouTube IDs to exclude from selection (e.g.
                 already published on WordPress during regenerate flows).
+            only_youtube_ids: When set, restrict extraction to these YouTube IDs
+                (e.g. videos selected by channel-first prepare in the same run).
 
         Returns:
             Dict with:
@@ -1250,6 +1539,14 @@ class PipelineService:
             )
 
         cursor = db.cursor
+        only_clause = ""
+        only_params: tuple = ()
+        if only_youtube_ids:
+            cleaned = [yid.strip() for yid in only_youtube_ids if (yid or "").strip()]
+            if cleaned:
+                placeholders = ",".join(["?"] * len(cleaned))
+                only_clause = f" AND t.youtube_id IN ({placeholders})"
+                only_params = tuple(cleaned)
         if skip_youtube_ids:
             placeholders = ",".join(["?"] * len(skip_youtube_ids))
             count_sql = f"""SELECT COUNT(*)
@@ -1261,8 +1558,8 @@ class PipelineService:
                      AND t.youtube_id NOT IN ({placeholders})
                      AND NOT EXISTS (
                        SELECT 1 FROM anchors a WHERE a.youtube_id = t.youtube_id
-                     )"""
-            cursor.execute(count_sql, tuple(skip_youtube_ids))
+                     ){only_clause}"""
+            cursor.execute(count_sql, (*skip_youtube_ids, *only_params))
             found_without_anchors = cursor.fetchone()[0]
             cursor.execute(
                 f"""SELECT t.youtube_id
@@ -1274,17 +1571,17 @@ class PipelineService:
                      AND t.youtube_id NOT IN ({placeholders})
                      AND NOT EXISTS (
                        SELECT 1 FROM anchors a WHERE a.youtube_id = t.youtube_id
-                     )
+                     ){only_clause}
                    ORDER BY substr(t.meeting_date, 7, 4)
                             || substr(t.meeting_date, 1, 2)
                             || substr(t.meeting_date, 4, 2) DESC,
                             t.id DESC
                    LIMIT ?""",
-                (*skip_youtube_ids, amount),
+                (*skip_youtube_ids, *only_params, amount),
             )
         else:
             cursor.execute(
-                """SELECT COUNT(*)
+                f"""SELECT COUNT(*)
                    FROM transcripts t
                    WHERE t.youtube_id IS NOT NULL
                      AND TRIM(t.youtube_id) != ''
@@ -1292,11 +1589,12 @@ class PipelineService:
                      AND TRIM(t.content) != ''
                      AND NOT EXISTS (
                        SELECT 1 FROM anchors a WHERE a.youtube_id = t.youtube_id
-                     )"""
+                     ){only_clause}""",
+                only_params,
             )
             found_without_anchors = cursor.fetchone()[0]
             cursor.execute(
-                """SELECT t.youtube_id
+                f"""SELECT t.youtube_id
                    FROM transcripts t
                    WHERE t.youtube_id IS NOT NULL
                      AND TRIM(t.youtube_id) != ''
@@ -1304,13 +1602,13 @@ class PipelineService:
                      AND TRIM(t.content) != ''
                      AND NOT EXISTS (
                        SELECT 1 FROM anchors a WHERE a.youtube_id = t.youtube_id
-                     )
+                     ){only_clause}
                    ORDER BY substr(t.meeting_date, 7, 4)
                             || substr(t.meeting_date, 1, 2)
                             || substr(t.meeting_date, 4, 2) DESC,
                             t.id DESC
                    LIMIT ?""",
-                (amount,),
+                (*only_params, amount),
             )
 
         transcript_rows = cursor.fetchall()
@@ -1763,6 +2061,7 @@ class PipelineService:
         artist: Artist,
         model: ImageModel,
         snippet_text_model: Optional[TextModel] = None,
+        only_youtube_ids: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Generate AI cover images for articles with bullets but no ``art`` row.
 
@@ -1815,14 +2114,23 @@ class PipelineService:
         if artist not in artist_classes:
             raise ValueError(f"Artist '{artist.value}' not implemented")
         cursor = db.cursor
+        only_clause = ""
+        only_params: tuple = ()
+        if only_youtube_ids:
+            cleaned = [yid.strip() for yid in only_youtube_ids if (yid or "").strip()]
+            if cleaned:
+                placeholders = ",".join(["?"] * len(cleaned))
+                only_clause = f" AND a.youtube_id IN ({placeholders})"
+                only_params = tuple(cleaned)
         cursor.execute(
-            """SELECT a.id, a.title, a.bullet_points, a.transcript_id, a.youtube_id
+            f"""SELECT a.id, a.title, a.bullet_points, a.transcript_id, a.youtube_id
                FROM articles a
                LEFT JOIN art ON a.id = art.article_id
                WHERE a.bullet_points IS NOT NULL AND a.bullet_points != '' AND art.id IS NULL
+               {only_clause}
                ORDER BY a.id DESC
                LIMIT ?""",
-            (amount,),
+            (*only_params, amount),
         )
         articles = cursor.fetchall()
         if not articles:

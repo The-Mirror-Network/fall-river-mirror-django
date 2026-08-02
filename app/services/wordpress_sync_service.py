@@ -1292,6 +1292,7 @@ class WordPressSyncService:
                 "article_id": article_id,
                 "youtube_id": youtube_id,
                 "title": article.get("title") or "",
+                "created": create_on_miss,
                 "wordpress_response": response.json() if response.content else None,
             }
         except requests.exceptions.RequestException as e:

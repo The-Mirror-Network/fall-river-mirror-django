@@ -20,6 +20,8 @@ CRITICAL LOGIC AND ACCURACY CONSTRAINTS:
 
    **Always extract** when the transcript contains identifiable facts: formal votes and motions (including voice votes, tablings, and continuances), budget/policy/zoning/licensing actions, public comment (including an explicit "no public comment" if stated), show-cause or disciplinary hearings, emergencies or special sessions announced, significant debate or conflict, and substantive staff or officer reports.
 
+   **DEBATE IS CONTENT, NOT FILLER:** A long agenda item is not one anchor. The back-and-forth inside a single topic is all newsworthy: each councilor's stated position for or against (especially opposition to something that later passes), each question that gets a factual answer, each named official's report, explanation, or commitment, and every concrete number, date, program, or policy mentioned along the way. When one agenda item runs long, emit an anchor for each distinct substantive exchange within it — an item with 15+ minutes of discussion should produce several anchors, not just "topic opened" and "motion passed."
+
    **Also extract** procedural moments that set context — meeting called to order (name the chair and members at the dais), agenda items opened or continued, rule waivers, referrals, or items held to a future date — when they name people, dates, addresses, or docket items. Use `roll_call_type="none"` unless rule 5's clerk-led attendance roll call applies.
 
    **Only skip** segments with no extractable facts: pure mic/sound checks, off-topic jokes or sidebar chatter unrelated to the meeting, exact duplicate restatements of the same fact, or a bare recess with no timing or business attached.

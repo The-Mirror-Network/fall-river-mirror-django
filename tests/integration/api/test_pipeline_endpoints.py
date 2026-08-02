@@ -20,6 +20,27 @@ class StubPipelineService:
     async def run_build_queue(self, channel_url, amount, skip_youtube_ids_on_wp=None):
         return {"success": True, "message": "ok", "results": {"newly_queued": 0}}
 
+    async def run_channel_first_prepare(
+        self,
+        amount,
+        channel_url=None,
+        include_whisper_items=True,
+    ):
+        self.prepare_call = {
+            "amount": amount,
+            "channel_url": channel_url,
+            "include_whisper_items": include_whisper_items,
+        }
+        return {
+            "success": True,
+            "message": "ok",
+            "target_youtube_ids": ["stub-target-id"],
+            "transcripts_fetched": 1,
+            "transcripts_reused": 0,
+            "transcripts_failed": 0,
+            "results": [],
+        }
+
     async def run_bulk_fetch_transcripts(
         self,
         amount,
@@ -42,17 +63,19 @@ class StubPipelineService:
         extractor,
         text_model=None,
         skip_youtube_ids=None,
+        only_youtube_ids=None,
     ):
         self.extract_call = {
             "amount": amount,
             "extractor": extractor,
             "text_model": text_model,
+            "only_youtube_ids": only_youtube_ids,
         }
         return {
             "success": True,
             "anchors_extracted": 1,
             "anchors_failed": 0,
-            "results": [],
+            "results": [{"success": True, "youtube_id": "stub-target-id"}],
         }
 
     async def run_bulk_write_articles(
@@ -62,10 +85,12 @@ class StubPipelineService:
         tone,
         article_type,
         skip_youtube_ids=None,
+        only_youtube_ids=None,
         text_model=None,
     ):
         self.write_call = {
             "amount": amount,
+            "only_youtube_ids": only_youtube_ids,
             "text_model": text_model,
         }
         return {
@@ -78,12 +103,13 @@ class StubPipelineService:
     def run_bullet_points_batch(self, amount):
         return {"processed": 1, "skipped": 0, "errors": []}
 
-    def run_image_batch(self, amount, artist, model, snippet_text_model=None):
+    def run_image_batch(self, amount, artist, model, snippet_text_model=None, only_youtube_ids=None):
         self.image_call = {
             "amount": amount,
             "artist": artist,
             "model": model,
             "snippet_text_model": snippet_text_model,
+            "only_youtube_ids": only_youtube_ids,
         }
         return {
             "success": True,
@@ -176,6 +202,8 @@ def test_pipeline_run_uses_default_models_and_queue_mode() -> None:
     assert payload["model_selection"]["image_model"] == ImageModel.GPT_IMAGE_1.value
     assert stub.extract_call["text_model"] == TextModel.GEMINI_2_5_PRO
     assert stub.write_call["text_model"] == TextModel.GEMINI_2_5_PRO
+    assert stub.extract_call["only_youtube_ids"] == ["stub-target-id"]
+    assert stub.write_call["only_youtube_ids"] == ["stub-target-id"]
     assert stub.image_call["model"] == ImageModel.GPT_IMAGE_1
     assert stub.image_call["snippet_text_model"] == TextModel.GEMINI_2_5_FLASH
 
