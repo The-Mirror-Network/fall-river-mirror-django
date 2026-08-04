@@ -54,6 +54,14 @@ __pycache__/
 # Typesense bind-mounted data (docker-compose)
 typesense-data/
 
+# Django Ninja stack
+/django-ninja/frontend/node_modules/
+/django-ninja/frontend/dist/
+/django-ninja/frontend/.astro/
+/django-ninja/backend/**/__pycache__/
+/django-ninja/backend/**/*.py[cod]
+/django-ninja/backend/.venv/
+
 /app/data/*.db
 app.log
 

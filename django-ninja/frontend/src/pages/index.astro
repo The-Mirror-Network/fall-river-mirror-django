@@ -1,0 +1,74 @@
+---
+const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+const builtAt = new Date().toISOString();
+
+type Article = {
+  slug: string;
+  title: string;
+  summary: string;
+  published_at: string;
+};
+
+let articles: Article[] = [];
+let fetchError: string | null = null;
+
+try {
+  const res = await fetch(`${apiBase}/api/articles`);
+  if (!res.ok) {
+    fetchError = `API returned ${res.status}`;
+  } else {
+    articles = await res.json();
+  }
+} catch (err) {
+  fetchError = err instanceof Error ? err.message : String(err);
+}
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fall River Mirror</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem auto;
+        max-width: 42rem;
+        line-height: 1.5;
+        padding: 0 1rem;
+      }
+      .meta {
+        color: #666;
+        font-size: 0.9rem;
+      }
+      article + article {
+        margin-top: 1.5rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid #ddd;
+      }
+      .error {
+        color: crimson;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Fall River Mirror</h1>
+      <p class="meta">Static site built {builtAt}</p>
+    </header>
+
+    {fetchError && <p class="error">Build fetch error: {fetchError}</p>}
+
+    {articles.length === 0 && !fetchError && (
+      <p>No articles yet. Publish from the pipeline to populate the site.</p>
+    )}
+
+    {articles.map((article) => (
+      <article>
+        <h2>{article.title}</h2>
+        <p class="meta">{article.published_at}</p>
+        <p>{article.summary}</p>
+      </article>
+    ))}
+  </body>
+</html>

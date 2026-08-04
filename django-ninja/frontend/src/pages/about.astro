@@ -1,0 +1,37 @@
+---
+const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+let health = { status: "unavailable" };
+
+try {
+  const res = await fetch(`${apiBase}/api/health`);
+  if (res.ok) {
+    health = await res.json();
+  }
+} catch {
+  // API may still be starting during the first static build.
+}
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>About — Fall River Mirror</title>
+  </head>
+  <body>
+    <header>
+      <h1>About</h1>
+      <p>A static page built from Astro frontmatter + HTML only.</p>
+    </header>
+
+    <main>
+      <p>No React. No islands. No client JavaScript.</p>
+      <p>API status at build time: <strong>{health.status}</strong></p>
+    </main>
+
+    <footer>
+      <p><a href="/">Back home</a></p>
+    </footer>
+  </body>
+</html>

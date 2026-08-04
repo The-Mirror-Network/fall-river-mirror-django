@@ -5,7 +5,7 @@
     }
   },
   "Web": {
-    "fr-mirror.ferret-boa.ts.net:443": {
+    "django-mirror.ferret-boa.ts.net:443": {
       "Handlers": {
         "/": {
           "Proxy": "http://127.0.0.1:80"
@@ -14,6 +14,6 @@
     }
   },
   "AllowFunnel": {
-    "fr-mirror.ferret-boa.ts.net:443": false
+    "django-mirror.ferret-boa.ts.net:443": false
   }
 }

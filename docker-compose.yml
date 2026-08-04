@@ -1,6 +1,6 @@
-# Profiles: dev (WordPress stack + mirror-ai-dev), prod (mirror-ai only).
-#   Dev, AI only:   docker compose --profile dev up -d mirror-ai-dev
-#   Dev, full stack: docker compose --profile dev up -d
+# Profiles: dev (WordPress stack), django-ninja-dev (Django Ninja + Vite), prod (mirror-ai only).
+#   WordPress dev:  docker compose --profile dev up -d
+#   Django dev:     docker compose --profile django-ninja-dev up -d
 #   Prod (AI only): docker compose --profile prod up -d
 #   Prod includes Caddy (HTTPS) for Typesense on TYPESENSE_SEARCH_HOST; set it in .env / .env.prod.
 #   Typesense API is bound to 127.0.0.1:8108 on the host so browsers use HTTPS via Caddy, not raw 8108 from the internet.
@@ -119,8 +119,116 @@ services:
     depends_on:
       - db
 
+  # --- django-ninja-dev (Django Ninja + Astro SSG; alternative to WordPress) ----
+  tailscale-django:
+    profiles: [django-ninja-dev]
+    image: ghcr.io/tailscale/tailscale:v1.78.3
+    hostname: ${TAILSCALE_MAGICDNS_HOSTNAME}
+    ports:
+      - "${DJANGO_WEB_PORT:-9005}:80"
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "false"
+      TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+      - ./tailscale/serve:/config
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  django-ninja-db:
+    profiles: [django-ninja-dev]
+    image: postgres:16-alpine
+    volumes:
+      - django_ninja_db_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: ${DJANGO_DB_NAME:-django_mirror}
+      POSTGRES_USER: ${DJANGO_DB_USER:-django}
+      POSTGRES_PASSWORD: ${DJANGO_DB_PASSWORD:-django}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${DJANGO_DB_USER:-django} -d ${DJANGO_DB_NAME:-django_mirror}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  django-ninja-api:
+    profiles: [django-ninja-dev]
+    build:
+      context: ./django-ninja/backend
+    image: django-ninja-api
+    user: 1000:1000
+    depends_on:
+      django-ninja-db:
+        condition: service_healthy
+    ports:
+      - "${DJANGO_API_PORT:-8005}:8000"
+    volumes:
+      - ./django-ninja/backend:/app
+      - ./app/data:/sqlite:ro
+    env_file:
+      - .env
+    environment:
+      DJANGO_DB_HOST: django-ninja-db
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: "*"
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_PUBLIC_URL:-http://localhost:9005}
+      SQLITE_SOURCE_PATH: /sqlite/fr-mirror.db
+    restart: unless-stopped
+
+  django-ninja-static:
+    profiles: [django-ninja-dev]
+    build:
+      context: ./django-ninja/frontend
+    image: django-ninja-static
+    user: "0:0"
+    depends_on:
+      - django-ninja-api
+    environment:
+      SITE_DATA_API_URL: http://django-ninja-api:8000
+      DJANGO_PUBLIC_URL: ${DJANGO_PUBLIC_URL:-http://localhost:9005}
+    volumes:
+      - django_ninja_static:/out
+    command: >
+      sh -c "
+        echo 'Waiting for Django API...' &&
+        node -e \"const u='http://django-ninja-api:8000/api/health';(async()=>{for(let i=0;i<30;i++){try{const r=await fetch(u);if(r.ok){console.log('API ready');process.exit(0)}}catch(e){}await new Promise(r=>setTimeout(r,2000))}console.error('API not ready');process.exit(1)})()\" &&
+        npm run build &&
+        rm -rf /out/* &&
+        cp -r dist/* /out/ &&
+        echo 'Static site copied to /out'
+      "
+    restart: "no"
+
+  django-ninja-gateway:
+    profiles: [django-ninja-dev]
+    image: caddy:2-alpine
+    network_mode: "service:tailscale-django"
+    depends_on:
+      tailscale-django:
+        condition: service_started
+      django-ninja-static:
+        condition: service_completed_successfully
+    environment:
+      DJANGO_LIVE_FRONTEND: ${DJANGO_LIVE_FRONTEND:-0}
+    volumes:
+      - ./django-ninja/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - django_ninja_static:/srv/site:ro
+    restart: unless-stopped
+
   fr-mirror-ai:
-    profiles: [dev, prod]
+    profiles: [dev, django-ninja-dev, prod]
     depends_on:
       - typesense
     build:
@@ -158,7 +266,7 @@ services:
         fi
       "
   typesense:
-    profiles: [dev, prod]
+    profiles: [dev, django-ninja-dev, prod]
     image: typesense/typesense:30.2
     restart: unless-stopped
     environment:
@@ -179,7 +287,7 @@ services:
       - "--enable-cors"
 
   caddy:
-    profiles: [dev,prod]
+    profiles: [dev, django-ninja-dev, prod]
     image: caddy:2-alpine
     container_name: fr-mirror-caddy
     restart: unless-stopped
@@ -200,6 +308,8 @@ services:
 
 volumes:
   db_data: {}
+  django_ninja_db_data: {}
+  django_ninja_static: {}
   tailscale_state: {}
   caddy_data: {}
   caddy_config: {}
