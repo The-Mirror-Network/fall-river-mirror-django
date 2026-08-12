@@ -1,0 +1,65 @@
+---
+description: At ~85% context, write a session handoff summary for the next chat
+alwaysApply: true
+---
+
+# Context handoff at 85%
+
+When the conversation context is **approximately 85% full** — or when a context-limit warning appears, or the thread is very long with meaningful work still open — I MUST write a handoff summary **before** the session ends or before starting low-value filler.
+
+## What to do
+
+1. **Tell the user** context is getting full and I'm writing a handoff.
+2. **Write the summary** to a **timestamped file** in `.cursor/handoff/`:
+   - Format: `YYYY-MM-DD_HHMMSS-handoff.md` (local date/time, 24-hour clock, e.g. `2026-08-03_233800-handoff.md`).
+   - Create the directory if needed. **Do not overwrite** older handoffs.
+   - The newest handoff is the file with the latest timestamp — no separate index file.
+3. **Post the same summary in chat** so the user can copy it into a new chat if they prefer.
+
+Do not wait for the user to ask unless they explicitly want to keep going on minor tasks.
+
+## Summary format
+
+**Lead with the main ongoing project** — for this repo, that is usually **finishing the SQLite → Postgres database migration** ([`docs/MIGRATION_PLAN.md`](docs/MIGRATION_PLAN.md)). Do not bury it under admin tweaks, docs, or future features (Typesense, OAuth, etc.) unless those were the session focus.
+
+Use plain language. No jargon unless the user used it in the thread.
+
+```markdown
+# Database migration handoff — YYYY-MM-DD
+
+## Goal
+One sentence: what migration work this repo is driving toward.
+
+## Migration progress
+Table | SQLite rows | In Postgres? | Slice/status
+(only tables — the checklist is the point)
+
+## Remaining work
+Ordered slices: what models + import work is next
+
+## Done this session
+What moved the migration forward (if anything)
+
+## Refresh / commands
+rsync, import, rebuild — copy-paste
+
+## Schema notes
+Only decisions that affect the next migration slice
+
+## Also done this session
+Supporting work that is not the migration table checklist (docs, admin tweaks, scripts, infra fixes)
+```
+
+Keep it **short but complete** — aim for something the next chat can act on in one read (~150–300 words unless the session was huge).
+
+## Scope
+
+- Applies to **this repo's work**, not unrelated tangents.
+- Do **not** mention or plan around systems the user said are out of scope for the current thread.
+
+## Anti-patterns
+
+- Silently running out of context with no handoff.
+- Handoff that's only "we discussed X" without state, decisions, and next steps.
+- Saving the handoff only in chat with no timestamped file.
+- Overwriting a previous handoff file instead of creating a new timestamped one.

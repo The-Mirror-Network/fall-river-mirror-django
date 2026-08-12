@@ -1,7 +1,27 @@
+import os
 import sqlite3
 import logging
 from typing import List, Tuple, Optional, Union
 from datetime import datetime
+
+
+def open_app_database(db_name: str = "app/data/fr-mirror"):
+    """
+    Open the app database — SQLite by default, or Postgres when configured.
+
+    Set ``FR_MIRROR_DB_BACKEND=postgres`` (or ``postgresql`` / ``django``) to
+    use the django-ninja Postgres schema via Django ORM. Otherwise opens the
+    legacy SQLite file at ``{db_name}.db``.
+    """
+    backend = (os.environ.get("FR_MIRROR_DB_BACKEND") or "sqlite").strip().lower()
+    if backend in ("postgres", "postgresql", "django"):
+        from app.data.django_bootstrap import ensure_django
+
+        ensure_django()
+        from app.data.postgres_database import PostgresDatabase
+
+        return PostgresDatabase()
+    return Database(db_name)
 
 
 class Database:

@@ -1,0 +1,62 @@
+---
+import "@/styles/global.css";
+import { BackToTop } from "@/components/blocks/back-to-top";
+import { SiteHeader } from "@/components/blocks/site-header";
+import { SiteFooter } from "@/components/blocks/site-footer";
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description = "Local news from Fall River, Massachusetts" } =
+  Astro.props;
+
+const today = new Date().toLocaleDateString("en-US", {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+});
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+    <script is:inline>
+      (function () {
+        try {
+          var key = "frm-theme";
+          var stored = localStorage.getItem(key);
+          var theme =
+            stored === "light" || stored === "dark" || stored === "system"
+              ? stored
+              : "system";
+          var dark =
+            theme === "dark" ||
+            (theme === "system" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        } catch (_) {}
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen bg-background text-foreground">
+    <div class="mx-auto flex min-h-screen max-w-7xl flex-col px-4 sm:px-6 lg:px-8">
+      <SiteHeader client:load today={today} />
+
+      <main class="flex-1 py-8 lg:py-10">
+        <slot />
+      </main>
+
+      <SiteFooter year={new Date().getFullYear()} />
+    </div>
+    <BackToTop client:load />
+  </body>
+</html>

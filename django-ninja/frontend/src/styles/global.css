@@ -1,0 +1,345 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource/libre-baskerville/400.css";
+@import "@fontsource/libre-baskerville/700.css";
+@import "@fontsource/source-serif-4/400.css";
+@import "@fontsource/source-serif-4/600.css";
+@import "@fontsource/source-serif-4/700.css";
+
+@font-face {
+  font-family: "Chomsky";
+  src:
+    url("/fonts/chomsky/Chomsky.woff2") format("woff2"),
+    url("/fonts/chomsky/Chomsky.woff") format("woff"),
+    url("/fonts/chomsky/Chomsky.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: "Libre Baskerville", Georgia, "Times New Roman", serif;
+  --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-masthead: "Chomsky", "Old English Text MT", serif;
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-chrome: var(--chrome);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Fall River Mirror — ink / paper / crimson (newspaper, not SaaS purple) */
+:root {
+  --paper: oklch(0.995 0.004 95);
+  --ink: oklch(0.17 0.012 55);
+  /* Structural black → dull charcoal (matches dark-mode paper) */
+  --chrome: oklch(0.26 0.002 260);
+  --brand: oklch(0.42 0.12 250);
+  --brand-foreground: oklch(0.99 0 0);
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --card-foreground: var(--ink);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--paper);
+  --secondary: oklch(0.96 0.006 95);
+  --secondary-foreground: var(--ink);
+  --muted: oklch(0.955 0.006 95);
+  --muted-foreground: oklch(0.45 0.015 55);
+  --accent: oklch(0.955 0.006 95);
+  --accent-foreground: var(--ink);
+  --destructive: oklch(0.5 0.19 25);
+  --border: oklch(0.82 0.012 55);
+  --input: oklch(0.9 0.01 55);
+  --ring: var(--ink);
+  --chart-1: var(--ink);
+  --chart-2: oklch(0.45 0.015 55);
+  --chart-3: var(--brand);
+  --chart-4: oklch(0.35 0.02 55);
+  --chart-5: oklch(0.7 0.01 55);
+  --radius: 0.2rem;
+  --sidebar: var(--paper);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: var(--paper);
+  --sidebar-accent: oklch(0.955 0.006 95);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: oklch(0.82 0.012 55);
+  --sidebar-ring: var(--ink);
+}
+
+.dark {
+  /* Neutral charcoal — near-zero chroma so it reads gray, not brown */
+  --paper: oklch(0.26 0.002 260);
+  --ink: oklch(0.9 0.002 260);
+  /* Rules/shadows: mid gray on charcoal (not pure black or white) */
+  --chrome: oklch(0.48 0.002 260);
+  --brand: oklch(0.74 0.1 250);
+  --brand-foreground: oklch(0.22 0.002 260);
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: oklch(0.3 0.002 260);
+  --card-foreground: var(--ink);
+  --popover: oklch(0.3 0.002 260);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: oklch(0.26 0.002 260);
+  --secondary: oklch(0.34 0.002 260);
+  --secondary-foreground: var(--ink);
+  --muted: oklch(0.34 0.002 260);
+  --muted-foreground: oklch(0.72 0.002 260);
+  --accent: oklch(0.34 0.002 260);
+  --accent-foreground: var(--ink);
+  --destructive: oklch(0.68 0.16 25);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.74 0.002 260);
+  --chart-1: var(--ink);
+  --chart-2: oklch(0.72 0.002 260);
+  --chart-3: var(--brand);
+  --chart-4: oklch(0.55 0.002 260);
+  --chart-5: oklch(0.4 0.002 260);
+  --sidebar: oklch(0.3 0.002 260);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--brand-foreground);
+  --sidebar-accent: oklch(0.34 0.002 260);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.74 0.002 260);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-serif);
+  }
+
+  html {
+    @apply font-serif antialiased;
+    color-scheme: light dark;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+}
+
+@layer components {
+  .nyt-kicker {
+    @apply text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+    font-family: var(--font-sans);
+  }
+
+  .nyt-headline {
+    @apply font-bold tracking-[-0.012em] text-foreground;
+    font-family: var(--font-heading);
+    font-size: clamp(1.2rem, 0.9rem + 0.75vw, 1.45rem);
+    line-height: 1.18;
+    font-size-adjust: from-font;
+    text-wrap: balance;
+  }
+
+  .nyt-headline-page {
+    @apply font-bold tracking-[-0.015em] text-foreground;
+    font-family: var(--font-heading);
+    font-size: clamp(1.5rem, 1rem + 1.5vw, 2.125rem);
+    line-height: 1.14;
+    font-size-adjust: from-font;
+    text-wrap: balance;
+  }
+
+  .nyt-headline-sm {
+    @apply font-bold tracking-[-0.01em] text-foreground;
+    font-family: var(--font-heading);
+    font-size: clamp(1.05rem, 0.95rem + 0.25vw, 1.125rem);
+    line-height: 1.22;
+    font-size-adjust: from-font;
+    text-wrap: balance;
+  }
+
+  .nyt-dek {
+    @apply text-[0.9375rem] leading-relaxed text-foreground sm:text-base;
+    font-family: var(--font-serif);
+  }
+
+  .dark .nyt-dek:not(.article-summary-full),
+  .dark .article-summary:not(.article-summary-full) {
+    /* Soft neutral gray on cards/home — beat CardDescription muted utilities */
+    color: oklch(0.78 0.002 260) !important;
+  }
+
+  /* Article page summary matches body foreground (including dark mode) */
+  .article-summary-full,
+  .dark .article-summary-full {
+    color: var(--foreground) !important;
+  }
+
+  .nyt-masthead {
+    @apply text-center tracking-[-0.01em] text-foreground;
+    font-family: var(--font-masthead);
+    font-weight: 400;
+    font-size: clamp(3.25rem, 1rem + 5.5vw, 5.5rem);
+    line-height: 1;
+    font-size-adjust: from-font;
+  }
+
+  .nyt-rule {
+    background-color: var(--chrome);
+  }
+
+  /* Hard offset shadow — menu / floating controls (dull chrome, never #000/#fff) */
+  .hard-shadow {
+    cursor: pointer;
+    border: 2px solid var(--chrome);
+    background-color: var(--background);
+    color: var(--foreground);
+    box-shadow: 4px 4px 0 0 var(--chrome);
+  }
+
+  .hard-shadow:hover {
+    background-color: var(--muted) !important; /* beat Button outline hover utilities */
+    translate: 1px 1px;
+    box-shadow: 3px 3px 0 0 var(--chrome);
+  }
+
+  .hard-shadow:active {
+    background-color: var(--secondary) !important;
+    translate: 2px 2px;
+    box-shadow: 2px 2px 0 0 var(--chrome);
+  }
+
+
+  .article-body :where(p, div) {
+    @apply mb-6;
+  }
+
+  .article-body :where(p:last-child, div:last-child) {
+    @apply mb-0;
+  }
+
+  /* In-body subheads from article HTML (beat typography `prose` h2) */
+  .article-body.prose h2,
+  .article-body h2 {
+    margin-top: 2.5rem;
+    margin-bottom: 1rem;
+    font-family: var(--font-heading);
+    font-size: clamp(1.5rem, 1.15rem + 1.1vw, 1.875rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    color: var(--foreground);
+    font-size-adjust: from-font;
+    text-wrap: balance;
+  }
+
+  .article-body.prose h2:first-child,
+  .article-body h2:first-child {
+    margin-top: 0;
+  }
+
+  /* Summary / Article section labels on the article page */
+  .article-h2 {
+    @apply font-bold tracking-tight text-foreground;
+    font-family: var(--font-heading);
+    font-size: clamp(1.75rem, 1.25rem + 1.4vw, 2.25rem);
+    line-height: 1.15;
+    font-size-adjust: from-font;
+    text-wrap: balance;
+  }
+
+  /* Beat typography `prose` link styles for in-article video timestamps */
+  .article-body.prose a.video-jump-link,
+  .article-body a.video-jump-link,
+  .article-body a[href*="youtube.com"][href*="t="] {
+    color: var(--brand);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    text-decoration-color: var(--brand);
+  }
+
+  .article-body.prose a.video-jump-link:hover,
+  .article-body a.video-jump-link:hover,
+  .article-body a[href*="youtube.com"][href*="t="]:hover {
+    color: color-mix(in oklch, var(--brand) 80%, black);
+  }
+
+  /* Room for the fixed meeting mini-player on article pages */
+  html[data-meeting-player="open"] body {
+    padding-bottom: var(--meeting-player-offset, 0px);
+  }
+
+  /* Mobile: back-to-top lives in the player chrome while the mini-player is open */
+  @media (max-width: 639px) {
+    html[data-meeting-player="open"] [data-back-to-top] {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+  }
+
+  .article-summary :where(ul) {
+    @apply list-disc space-y-2 pl-5;
+  }
+
+  .article-summary :where(li) {
+    @apply leading-relaxed;
+  }
+
+  .article-summary-compact :where(ul) {
+    @apply space-y-1.5 pl-4;
+  }
+
+  .article-summary-compact :where(li) {
+    @apply text-sm leading-snug;
+  }
+}

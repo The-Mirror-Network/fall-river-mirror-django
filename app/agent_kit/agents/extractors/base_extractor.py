@@ -528,12 +528,14 @@ class BaseExtractor(BaseCreator):
         success = isinstance(result, str)
         cache_name: Optional[str] = result if success else None
         error: Optional[str] = None
+        self._last_cache_create_error = None
         if not success:
             try:
                 body = result.body.decode("utf-8")  # type: ignore[union-attr]
                 error = json.loads(body).get("error", body) or "cache create failed"
             except Exception:
                 error = "cache create failed"
+            self._last_cache_create_error = error
             logger.warning(
                 f"{self.FULL_NAME}: cache create failed yt={youtube_video_id or 'unknown'} "
                 f"run_id={run_id}: {error}"
@@ -596,7 +598,7 @@ class BaseExtractor(BaseCreator):
 
     def _call_cached_llm_and_parse(
         self,
-        cache_name: str,
+        cache_name: Optional[str],
         *,
         run_id: str,
         pass_label: str,
@@ -607,6 +609,10 @@ class BaseExtractor(BaseCreator):
         model: Optional[ModelEnum] = None,
     ) -> Dict[str, Any]:
         """Cached-content equivalent of :meth:`_call_llm_and_parse`.
+
+        When ``cache_name`` is ``None``, runs an uncached generate (transcript
+        must already be inlined in ``user_message``). Otherwise generates
+        against the shared Gemini cache.
 
         Accepts an externally-generated ``run_id`` so every pass in one
         logical extraction shares the same identifier across log files and
@@ -655,12 +661,19 @@ class BaseExtractor(BaseCreator):
 
         perf_start = time.perf_counter()
         try:
-            raw = llm.gemini_generate_with_cache(
-                cache_name,
-                system_instruction=system_instruction,
-                user_message=user_message,
-                response_schema=response_schema,
-            )
+            if cache_name is None:
+                raw = llm.gemini_generate_structured(
+                    system_instruction=system_instruction,
+                    user_message=user_message,
+                    response_schema=response_schema,
+                )
+            else:
+                raw = llm.gemini_generate_with_cache(
+                    cache_name,
+                    system_instruction=system_instruction,
+                    user_message=user_message,
+                    response_schema=response_schema,
+                )
         except Exception as e:
             logger.exception(f"{self.FULL_NAME}: cached LLM call raised pass={pass_label}")
             parse_status = "api_error"

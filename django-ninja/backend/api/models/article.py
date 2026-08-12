@@ -1,15 +1,21 @@
+import math
+import re
+
 from django.db import models
 from django.utils.text import slugify
 
 from api.models.reference import ArticleType, Journalist, Tone
 from api.models.transcript import Transcript
 
+_TAG_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
+# Standard newspaper / NYT-style reading pace.
+_WORDS_PER_MINUTE = 200
 
-def make_article_slug(title: str | None, article_id: int) -> str:
-    base = slugify(title or "")[:80]
-    if base:
-        return f"{base}-{article_id}"
-    return f"article-{article_id}"
+
+def make_article_slug(title: str, article_id: int | None = None) -> str:
+    base = slugify(title or "")[:80] or "article"
+    return f"{base}"
 
 
 class Article(models.Model):
@@ -74,3 +80,45 @@ class Article(models.Model):
         expected = make_article_slug(self.title, self.pk)
         if self.slug != expected:
             self.slug = expected
+
+    def primary_artwork(self):
+        """Latest artwork with stored image bytes or an external URL."""
+        prefetched = getattr(self, "prefetched_artworks", None)
+        if prefetched is not None:
+            return prefetched[0] if prefetched else None
+
+        from django.db.models import Q
+
+        from api.models.art import Art
+
+        return (
+            Art.objects.filter(article_id=self.pk)
+            .filter(Q(image_data__isnull=False) | ~Q(image_url=""))
+            .only("id", "image_url", "article_id")
+            .order_by("-id")
+            .first()
+        )
+
+    def image_url_for_api(self) -> str:
+        art = self.primary_artwork()
+        if not art:
+            return ""
+        if art.image_url:
+            return art.image_url
+        return f"/api/image/{art.pk}"
+
+    def section_label(self) -> str:
+        if self.article_type_id and self.article_type:
+            return self.article_type.name.replace("_", " ").title()
+        if self.committee:
+            return self.committee
+        return "Fall River"
+
+    def read_minutes(self) -> int:
+        """Minutes to read the full article body (same value for list + detail)."""
+        text = f"{self.content or ''} {self.bullet_points or ''}"
+        plain = _WS_RE.sub(" ", _TAG_RE.sub(" ", text)).strip()
+        words = len(plain.split()) if plain else 0
+        if words == 0:
+            return 1
+        return max(1, min(60, math.ceil(words / _WORDS_PER_MINUTE)))

@@ -24,7 +24,7 @@ from app.agent_kit.agents.extractors.gemma_nye import GemmaNye
 from app.agent_kit.agents.journalists.aurelius_stone import AureliusStone
 from app.agent_kit.agents.journalists.fr_j1 import FRJ1
 from app.data.anchor_manager import AnchorManager
-from app.data.create_database import Database
+from app.data.create_database import open_app_database
 from app.data.journalist_manager import JournalistManager
 from app.services.image_service import ImageService
 from app.services.pipeline_service import PipelineService
@@ -66,10 +66,13 @@ logging.basicConfig(
 logging.getLogger("watchfiles").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
-# Initialize database instance at the top level
+# Initialize database instance at the top level (SQLite or Postgres via FR_MIRROR_DB_BACKEND)
 try:
-    database = Database("app/data/fr-mirror")
-    logger.info("Database initialized successfully in main.py")
+    database = open_app_database("app/data/fr-mirror")
+    logger.info(
+        "Database initialized successfully in main.py (path/backend=%s)",
+        getattr(database, "db_path", "?"),
+    )
 except Exception as e:
     logger.error(f"Failed to initialize database in main.py: {str(e)}")
     database = None

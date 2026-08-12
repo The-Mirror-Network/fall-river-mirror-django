@@ -31,6 +31,14 @@ from .run_logging import (
 
 logger = logging.getLogger(__name__)
 
+# Gemini rejects caches below this token total (transcript + system_instruction).
+GEMINI_CACHE_TOO_SMALL_MARKER = "Cached content is too small"
+
+
+def is_gemini_cache_too_small_error(error: str | None) -> bool:
+    """True when ``caches.create`` failed because content is under the API minimum."""
+    return bool(error and GEMINI_CACHE_TOO_SMALL_MARKER in error)
+
 
 # Union type alias for any model enum value accepted by :class:`LLMTextQuery`.
 ModelEnum = GeminiModel | XaiModel | AnthropicModel
@@ -478,6 +486,65 @@ class LLMTextQuery:
             return JSONResponse(
                 status_code=500,
                 content={"error": f"Failed to generate from Gemini cache: {e!s}"},
+            )
+
+    def gemini_generate_structured(
+        self,
+        *,
+        system_instruction: str | None,
+        user_message: str,
+        response_schema: type[BaseModel] | None = None,
+    ) -> dict | str | JSONResponse:
+        """Single-shot Gemini generate with optional JSON schema (no cache).
+
+        Used when ``caches.create`` rejects content below Gemini's minimum
+        token threshold (~2048). Same return contract as
+        :meth:`gemini_generate_with_cache`.
+        """
+        client_or_err = self._build_gemini_client()
+        if isinstance(client_or_err, JSONResponse):
+            return client_or_err
+        client = client_or_err
+        try:
+            from google.genai import types  # noqa: WPS433
+
+            cfg_kwargs: dict[str, Any] = {}
+            if system_instruction:
+                cfg_kwargs["system_instruction"] = system_instruction
+            if response_schema is not None:
+                cfg_kwargs["response_mime_type"] = "application/json"
+                cfg_kwargs["response_schema"] = response_schema
+
+            logger.debug(
+                f"Gemini generate_content (uncached) model={self.model_id} "
+                f"schema={response_schema.__name__ if response_schema else None} "
+                f"user_chars={len(user_message or '')}"
+            )
+            response = client.models.generate_content(
+                model=self.model_id,
+                contents=user_message,
+                config=types.GenerateContentConfig(**cfg_kwargs),
+            )
+            self._record_usage(normalize_gemini_usage(response))
+            if response_schema is not None:
+                parsed = getattr(response, "parsed", None)
+                if parsed is None:
+                    logger.warning(
+                        "Gemini returned no .parsed attribute despite response_schema; "
+                        "falling back to raw .text for caller-side parsing"
+                    )
+                    return (getattr(response, "text", None) or "").strip()
+                if isinstance(parsed, BaseModel):
+                    return parsed.model_dump()
+                if isinstance(parsed, dict):
+                    return parsed
+                return dict(getattr(parsed, "__dict__", {}))
+            return (getattr(response, "text", None) or "").strip()
+        except Exception as e:  # noqa: BLE001
+            logger.exception(f"Gemini uncached generate failed model={self.model_id}")
+            return JSONResponse(
+                status_code=500,
+                content={"error": f"Failed to generate from Gemini: {e!s}"},
             )
 
     def gemini_delete_cache(self, cache_name: str) -> None:

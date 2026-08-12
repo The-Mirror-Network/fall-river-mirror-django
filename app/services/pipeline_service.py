@@ -2352,7 +2352,11 @@ class PipelineService:
                 "youtube_id": youtube_id,
                 "error": "transcript_empty",
             }
-        meeting_date = (yt_published_date or "")[:10] or "unknown"
+        # SQLite stored dates as text; Postgres returns datetime — normalize either.
+        if hasattr(yt_published_date, "date"):
+            meeting_date = yt_published_date.date().isoformat()
+        else:
+            meeting_date = (str(yt_published_date or "")[:10] or "unknown")
 
         model_override = text_model  # GeminiModel member or None
         logger.info(

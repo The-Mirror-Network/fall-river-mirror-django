@@ -58,7 +58,10 @@ from app.agent_kit.agents.extractors.schemas import (
     FactCheckEnvelope,
     SpellCheckEnvelope,
 )
-from app.agent_kit.utility_classes.llm_text_query import ModelEnum
+from app.agent_kit.utility_classes.llm_text_query import (
+    ModelEnum,
+    is_gemini_cache_too_small_error,
+)
 from app.agent_kit.utility_classes.prompt_utilities import format_bracket_timestamp
 from app.data.enum_classes import (
     Committee,
@@ -304,23 +307,34 @@ class GemmaNye(BaseExtractor):
             system_instruction=None,
             cache_pass_label="cache",
         )
+        inline_transcript: Optional[str] = None
         if not cache_name:
-            logger.warning(
-                f"{self.FULL_NAME}: cache create failed yt={youtube_video_id} "
-                f"run_id={run_id}"
+            cache_error = getattr(self, "_last_cache_create_error", None)
+            if is_gemini_cache_too_small_error(cache_error):
+                inline_transcript = transcript
+                logger.info(
+                    f"{self.FULL_NAME}: cache below Gemini minimum; inline transcript "
+                    f"yt={youtube_video_id} run_id={run_id} "
+                    f"transcript_chars={len(transcript or '')}"
+                )
+            else:
+                logger.warning(
+                    f"{self.FULL_NAME}: cache create failed yt={youtube_video_id} "
+                    f"run_id={run_id}"
+                )
+                return self._failure_envelope(
+                    run_id,
+                    "Gemini cache create failed; see pcache log for details.",
+                    model=model,
+                )
+        else:
+            logger.info(
+                f"{self.FULL_NAME}: cache ready yt={youtube_video_id} run_id={run_id} "
+                f"cache_name={cache_name}"
             )
-            return self._failure_envelope(
-                run_id,
-                "Gemini cache create failed; see pcache log for details.",
-                model=model,
-            )
-
-        logger.info(
-            f"{self.FULL_NAME}: cache ready yt={youtube_video_id} run_id={run_id} "
-            f"cache_name={cache_name}"
-        )
 
         try:
+            self._inline_transcript = inline_transcript
             draft = self._pass_extract(
                 cache_name,
                 run_id,
@@ -476,6 +490,7 @@ class GemmaNye(BaseExtractor):
             )
             return envelope
         finally:
+            self._inline_transcript = None
             self._delete_extraction_cache(cache_name, model=model)
 
     # ------------------------------------------------------------------
@@ -494,9 +509,26 @@ class GemmaNye(BaseExtractor):
             f"run_id={run_id} message={result.get('message')}"
         )
 
+    @staticmethod
+    def _user_message_with_inline_transcript(
+        user_message: str, transcript: str
+    ) -> str:
+        """Append the meeting transcript when Gemini cache create is too small."""
+        msg = user_message
+        for old, new in (
+            ("available to you as cached content", "provided below"),
+            ("via cached content", "below"),
+            ("from the cached transcript", "from the meeting transcript below"),
+            ("against the cached transcript", "against the meeting transcript below"),
+            ("in the cached transcript", "in the meeting transcript below"),
+            ("the cached transcript", "the meeting transcript below"),
+        ):
+            msg = msg.replace(old, new)
+        return f"{msg}\n\n### MEETING TRANSCRIPT\n{transcript}"
+
     def _run_pass_against_cache(
         self,
-        cache_name: str,
+        cache_name: Optional[str],
         *,
         run_id: str,
         pass_label: str,
@@ -506,40 +538,28 @@ class GemmaNye(BaseExtractor):
         response_schema: type,
         model: Optional[ModelEnum] = None,
     ) -> Dict[str, Any]:
-        """One Gemma pass: generate against the shared transcript cache.
+        """One Gemma pass: generate against cache or inline transcript.
 
-        Shared body of the four per-pass methods (``_pass_extract``,
-        ``_pass_fact_check``, ``_pass_bullets_and_committee``,
-        ``_pass_spell_check``). The transcript cache is created and deleted
-        once by :meth:`extract`; this helper does not own the cache
-        lifecycle. Because Gemini forbids ``system_instruction`` on generate
-        when ``cached_content`` is set, each pass's (different) system prompt
-        is folded into the user turn instead of baked into the cache (see
-        :meth:`LLMTextQuery._cached_turn_contents`), which is what lets all
-        four passes share one cache.
-
-        Call chain — cached Gemini extraction (cache created once in extract; one generate per pass):
-
-          GemmaNye.extract
-            ├─ BaseExtractor._create_extraction_cache (once)
-            │    └─ LLMTextQuery.gemini_create_cache         → client.caches.create
-            → _pass_extract / _pass_fact_check / _pass_bullets_and_committee / _pass_spell_check
-              → _run_pass_against_cache
-                └─ BaseExtractor._call_cached_llm_and_parse
-                     └─ LLMTextQuery.gemini_generate_with_cache  → client.models.generate_content  ★
-            └─ BaseExtractor._delete_extraction_cache (once, in finally)
-                 └─ LLMTextQuery.gemini_delete_cache         → client.caches.delete
-
-        ★ = the actual Gemini round-trip (the LLM "extraction request" you're tracing).
-        YOU ARE HERE: GemmaNye._run_pass_against_cache — issues one generate against the shared cache, folding this pass's system prompt into the user turn.
-        See docs/extraction-pipeline-refactor-notes.md for layering rationale and refactor targets.
+        Shared body of the four per-pass methods. When cache create was
+        rejected as too small, ``_inline_transcript`` is set and this helper
+        inlines the transcript into the user message and calls uncached
+        generate.
         """
+        effective_user_message = user_message
+        effective_cache_name = cache_name
+        inline = getattr(self, "_inline_transcript", None)
+        if inline:
+            effective_user_message = self._user_message_with_inline_transcript(
+                user_message, inline
+            )
+            effective_cache_name = None
+
         return self._call_cached_llm_and_parse(
-            cache_name,
+            effective_cache_name,
             run_id=run_id,
             pass_label=pass_label,
             system_instruction=system_instruction,
-            user_message=user_message,
+            user_message=effective_user_message,
             response_schema=response_schema,
             youtube_video_id=youtube_video_id,
             model=model,

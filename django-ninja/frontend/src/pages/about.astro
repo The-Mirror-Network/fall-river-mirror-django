@@ -1,4 +1,17 @@
 ---
+import Layout from "@/layouts/Layout.astro";
+import { SectionBadge } from "@/components/blocks/section-badge";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
+
 const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
 let health = { status: "unavailable" };
 
@@ -12,26 +25,67 @@ try {
 }
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>About — Fall River Mirror</title>
-  </head>
-  <body>
-    <header>
-      <h1>About</h1>
-      <p>A static page built from Astro frontmatter + HTML only.</p>
-    </header>
+<Layout title="About — Fall River Mirror">
+  <article>
+    <SectionBadge>About</SectionBadge>
+    <h1 class="nyt-headline-page mt-3">The Fall River Mirror</h1>
+    <p class="nyt-dek mt-5 text-lg">
+      A local news site covering Fall River city government, built as a static
+      front page backed by a Django API.
+    </p>
 
-    <main>
-      <p>No React. No islands. No client JavaScript.</p>
-      <p>API status at build time: <strong>{health.status}</strong></p>
-    </main>
+    <Separator className="my-10 bg-border" />
 
-    <footer>
-      <p><a href="/">Back home</a></p>
-    </footer>
-  </body>
-</html>
+    <div class="grid gap-6">
+      <Card class="rounded-none bg-transparent ring-foreground/10">
+        <CardHeader>
+          <CardTitle class="font-heading text-lg">How it works</CardTitle>
+          <CardDescription class="nyt-dek text-base">
+            Articles are generated from meeting transcripts, illustrated with
+            AI-generated artwork, and published through a static site generator.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+
+      <Card class="rounded-none bg-transparent ring-foreground/10">
+        <CardHeader>
+          <CardTitle class="font-heading text-lg">Stack</CardTitle>
+          <CardDescription class="nyt-dek text-base">
+            <ul class="mt-2 list-disc space-y-2 pl-5">
+              <li>Astro for static generation and build-time data fetching</li>
+              <li>Tailwind CSS and shadcn/ui blocks for layout and components</li>
+              <li>Django Ninja API for articles, images, and admin</li>
+            </ul>
+          </CardDescription>
+        </CardHeader>
+      </Card>
+
+      <Card class="rounded-none bg-transparent ring-foreground/10">
+        <CardHeader>
+          <CardTitle class="font-heading text-lg">API status</CardTitle>
+          <CardDescription class="flex items-center gap-2 font-sans text-sm">
+            Backend health at build time:
+            <Badge
+              variant="outline"
+              class="rounded-none font-sans uppercase tracking-wider"
+            >
+              {health.status}
+            </Badge>
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    </div>
+
+    <p class="mt-10">
+      <a
+        href="/"
+        class={cn(
+          buttonVariants({ variant: "ghost", size: "sm" }),
+          "font-sans text-xs font-semibold uppercase tracking-[0.12em]"
+        )}
+      >
+        ← Back to home
+      </a>
+    </p>
+  </article>
+</Layout>

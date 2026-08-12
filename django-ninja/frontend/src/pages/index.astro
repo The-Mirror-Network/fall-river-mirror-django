@@ -1,74 +1,136 @@
 ---
+import Layout from "@/layouts/Layout.astro";
+import { TopStories } from "@/components/blocks/top-stories";
+import { LatestGrid } from "@/components/blocks/latest-grid";
+import { EmptyState } from "@/components/blocks/empty-state";
+import { deskLabel, formatMeetingDate } from "@/lib/format";
+
 const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
-const builtAt = new Date().toISOString();
+const topDesks = "city_council,school";
+const excludeFromLatest = "city_council,school,historical,public_safety";
 
 type Article = {
   slug: string;
   title: string;
   summary: string;
   published_at: string;
+  meeting_date: string;
+  image_url: string;
+  section: string;
+  committee: string;
+  read_minutes: number;
 };
 
-let articles: Article[] = [];
+function toCards(articles: Article[]) {
+  return articles.map((article) => ({
+    section: deskLabel(article.committee || article.section),
+    title: article.title,
+    summary: article.summary,
+    slug: article.slug,
+    meetingDate: formatMeetingDate(article.meeting_date),
+    imageUrl: article.image_url || undefined,
+    readMinutes: article.read_minutes,
+  }));
+}
+
+let topArticles: Article[] = [];
+let historicalArticles: Article[] = [];
+let latestArticles: Article[] = [];
+let publicSafetyArticles: Article[] = [];
 let fetchError: string | null = null;
 
 try {
-  const res = await fetch(`${apiBase}/api/articles`);
-  if (!res.ok) {
-    fetchError = `API returned ${res.status}`;
+  const [topRes, historicalRes, latestRes, publicSafetyRes] = await Promise.all([
+    fetch(
+      `${apiBase}/api/articles?desks=${encodeURIComponent(topDesks)}&limit=8`
+    ),
+    fetch(`${apiBase}/api/articles?desks=historical&limit=6`),
+    fetch(
+      `${apiBase}/api/articles?exclude_desks=${encodeURIComponent(excludeFromLatest)}&limit=9`
+    ),
+    fetch(`${apiBase}/api/articles?desks=public_safety&limit=6`),
+  ]);
+
+  if (!topRes.ok) {
+    fetchError = `API returned ${topRes.status}`;
   } else {
-    articles = await res.json();
+    topArticles = await topRes.json();
+  }
+
+  if (!historicalRes.ok) {
+    fetchError = fetchError ?? `API returned ${historicalRes.status}`;
+  } else {
+    historicalArticles = await historicalRes.json();
+  }
+
+  if (!latestRes.ok) {
+    fetchError = fetchError ?? `API returned ${latestRes.status}`;
+  } else {
+    latestArticles = await latestRes.json();
+  }
+
+  if (!publicSafetyRes.ok) {
+    fetchError = fetchError ?? `API returned ${publicSafetyRes.status}`;
+  } else {
+    publicSafetyArticles = await publicSafetyRes.json();
   }
 } catch (err) {
   fetchError = err instanceof Error ? err.message : String(err);
 }
+
+const hasAny =
+  topArticles.length > 0 ||
+  historicalArticles.length > 0 ||
+  latestArticles.length > 0 ||
+  publicSafetyArticles.length > 0;
 ---
 
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Fall River Mirror</title>
-    <style>
-      body {
-        font-family: system-ui, sans-serif;
-        margin: 2rem auto;
-        max-width: 42rem;
-        line-height: 1.5;
-        padding: 0 1rem;
-      }
-      .meta {
-        color: #666;
-        font-size: 0.9rem;
-      }
-      article + article {
-        margin-top: 1.5rem;
-        padding-top: 1.5rem;
-        border-top: 1px solid #ddd;
-      }
-      .error {
-        color: crimson;
-      }
-    </style>
-  </head>
-  <body>
-    <header>
-      <h1>Fall River Mirror</h1>
-      <p class="meta">Static site built {builtAt}</p>
-    </header>
+<Layout title="Fall River Mirror">
+  {(fetchError || !hasAny) && <EmptyState error={fetchError} />}
 
-    {fetchError && <p class="error">Build fetch error: {fetchError}</p>}
+  {
+    topArticles.length > 0 && (
+      <TopStories
+        articles={topArticles.map((article) => ({
+          slug: article.slug,
+          title: article.title,
+          summary: article.summary,
+          meetingDate: formatMeetingDate(article.meeting_date),
+          imageUrl: article.image_url || undefined,
+          committee: article.committee || article.section,
+          readMinutes: article.read_minutes,
+        }))}
+      />
+    )
+  }
 
-    {articles.length === 0 && !fetchError && (
-      <p>No articles yet. Publish from the pipeline to populate the site.</p>
-    )}
+  {
+    publicSafetyArticles.length > 0 && (
+      <div class="mt-12">
+        <LatestGrid
+          title="Public Safety"
+          articles={toCards(publicSafetyArticles)}
+        />
+      </div>
+    )
+  }
 
-    {articles.map((article) => (
-      <article>
-        <h2>{article.title}</h2>
-        <p class="meta">{article.published_at}</p>
-        <p>{article.summary}</p>
-      </article>
-    ))}
-  </body>
-</html>
+  {
+    historicalArticles.length > 0 && (
+      <div class="mt-12">
+        <LatestGrid
+          title="Historical Commission"
+          articles={toCards(historicalArticles)}
+        />
+      </div>
+    )
+  }
+
+  {
+    latestArticles.length > 0 && (
+      <div class="mt-12">
+        <LatestGrid articles={toCards(latestArticles)} />
+      </div>
+    )
+  }
+</Layout>
