@@ -9,6 +9,7 @@ import { ReadTime } from "@/components/blocks/read-time";
 import { Separator } from "@/components/ui/separator";
 import { SectionBadge } from "@/components/blocks/section-badge";
 import { truncateSummaryHtml } from "@/lib/format";
+import { categoryArchiveHref } from "@/lib/archive";
 
 export type LeadStoryProps = {
   section: string;
@@ -58,7 +59,7 @@ export function LeadStory({
               : "gap-2 px-0 lg:col-span-12"
           }
         >
-          <SectionBadge>{section}</SectionBadge>
+          <SectionBadge href={categoryArchiveHref(section)}>{section}</SectionBadge>
           <CardTitle className="nyt-headline font-heading">
             <a
               href={`/articles/${slug}/`}
@@ -74,7 +75,7 @@ export function LeadStory({
           ) : null}
           {teaser ? (
             <CardDescription
-              className="nyt-dek article-summary article-summary-compact text-sm sm:text-[0.9375rem]"
+              className="nyt-dek article-summary article-summary-compact text-sm sm:text-base"
               dangerouslySetInnerHTML={{ __html: teaser }}
             />
           ) : null}

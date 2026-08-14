@@ -60,7 +60,8 @@ from api.data.committees import CANONICAL_COMMITTEE_NAMES
 from api.models.anchor import Anchor
 from api.models.art import Art
 from api.models.article import Article, make_article_slug
-from api.models.committee import Committee
+from api.models.category import Category as Committee
+from api.models.category import UNCATEGORIZED_NAME, resolve_category
 from api.models.fact_check_removal import FactCheckRemoval
 from api.models.reference import ArticleType, Journalist, Tone
 from api.models.spelling_correction import SpellingCorrection
@@ -229,9 +230,11 @@ class Command(BaseCommand):
         and ``errors``.
         """
         counts = {"created": 0, "updated": 0, "skipped": 0, "errors": 0}
-        self.stdout.write(f"Seeding {len(CANONICAL_COMMITTEE_NAMES)} committee(s)")
+        self.stdout.write(
+            f"Seeding {len(CANONICAL_COMMITTEE_NAMES)} committee(s) + Uncategorized"
+        )
 
-        for name in CANONICAL_COMMITTEE_NAMES:
+        for name in list(CANONICAL_COMMITTEE_NAMES) + [UNCATEGORIZED_NAME]:
             try:
                 if dry_run:
                     counts["created"] += 1
@@ -268,7 +271,7 @@ class Command(BaseCommand):
             try:
                 row_id = row["id"]
                 defaults = {
-                    "committee": row["committee"] or "",
+                    "category": resolve_category(row["committee"] or ""),
                     "youtube_id": row["youtube_id"] or "",
                     "content": row["content"] or "",
                     "meeting_date": row["meeting_date"] or "",
@@ -823,8 +826,11 @@ class Command(BaseCommand):
                     spell_checked_bool = bool(spell_checked)
 
                 defaults = {
-                    "committee": row["committee"] or "",
-                    "youtube_id": row["youtube_id"] or "",
+                    "category": resolve_category(row["committee"] or ""),
+                    "youtube_id": (
+                        (transcript.youtube_id if transcript and transcript.youtube_id else None)
+                        or ((row["youtube_id"] or "").strip() or None)
+                    ),
                     "journalist": journalist,
                     "title": title,
                     "content": row["content"] or "",

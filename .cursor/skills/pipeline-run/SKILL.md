@@ -23,8 +23,8 @@ description: >-
 
 | Window | Timer | Service | API |
 |--------|-------|---------|-----|
-| Midnight–5 AM hourly | `fr-mirror-pipeline.timer` | `fr-mirror-pipeline.service` | `POST /pipeline/run` |
-| 6 AM–11 PM hourly | `fr-mirror-regenerate.timer` | `fr-mirror-regenerate.service` | `POST /pipeline/regenerate/1` |
+| Midnight–5 AM hourly | `fr-mirror-pipeline.timer` | `fr-mirror-pipeline.service` | `POST /api/pipeline/run` |
+| 6 AM–11 PM hourly | `fr-mirror-regenerate.timer` | `fr-mirror-regenerate.service` | `POST /api/pipeline/regenerate/1` |
 
 ## `/pipeline-run` workflow
 
@@ -96,4 +96,4 @@ bash .cursor/skills/pipeline-run/scripts/trigger.sh --job auto  # explicit trigg
 
 - Installed units: `~/.config/systemd/user/fr-mirror-*.service`
 - DevDB/SQLTools `sqlite3` → `database is locked`
-- API base: `http://127.0.0.1:3004`
+- API base: `http://127.0.0.1:8005/api`

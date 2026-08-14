@@ -13,8 +13,8 @@ usage() {
 Usage: $(basename "$0") [--job pipeline|regenerate|auto] [--foreground]
 
   auto       Pick job from current Eastern hour (default)
-  pipeline   POST /pipeline/run (midnight–5am ET window)
-  regenerate POST /pipeline/regenerate/1 (6am–11pm ET window)
+  pipeline   POST /api/pipeline/run (midnight–5am ET window)
+  regenerate POST /api/pipeline/regenerate/1 (6am–11pm ET window)
 EOF
 }
 
@@ -68,9 +68,9 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="${LOG_DIR}/pipeline-run-manual-${JOB}-${STAMP}.json"
 META="${LOG_DIR}/pipeline-run-manual-${JOB}-${STAMP}.log"
 
-if pgrep -f 'curl.*127\.0\.0\.1:3004/pipeline' >/dev/null 2>&1; then
+if pgrep -f 'curl.*127\.0\.0\.1:\(3004\|8005\).*/pipeline' >/dev/null 2>&1; then
   echo "ERROR: A pipeline curl request is already running." >&2
-  pgrep -af 'curl.*127\.0\.0\.1:3004/pipeline' >&2 || true
+  pgrep -af 'curl.*127\.0\.0\.1:.*/pipeline' >&2 || true
   exit 2
 fi
 

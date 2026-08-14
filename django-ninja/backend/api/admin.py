@@ -5,7 +5,7 @@ from api.models import (
     Art,
     Article,
     ArticleType,
-    Committee,
+    Category,
     FactCheckRemoval,
     Journalist,
     SpellingCorrection,
@@ -13,13 +13,22 @@ from api.models import (
     Transcript,
     VideoQueue,
 )
+from api.models.category import UNCATEGORIZED_NAME
 
 
-@admin.register(Committee)
-class CommitteeAdmin(admin.ModelAdmin):
+@admin.register(Category)
+class CategoryAdmin(admin.ModelAdmin):
     list_display = ("id", "name", "created_at")
     search_fields = ("name",)
     ordering = ("name",)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.name == UNCATEGORIZED_NAME:
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        queryset.exclude(name=UNCATEGORIZED_NAME).delete()
 
 
 @admin.register(Transcript)
@@ -27,7 +36,7 @@ class TranscriptAdmin(admin.ModelAdmin):
     list_display = (
         "id",
         "youtube_id",
-        "committee",
+        "category",
         "meeting_date",
         "video_title",
         "video_channel",
@@ -36,8 +45,8 @@ class TranscriptAdmin(admin.ModelAdmin):
         "fetch_date",
         "model",
     )
-    list_filter = ("committee", "video_channel", "model")
-    search_fields = ("youtube_id", "video_title", "committee", "meeting_date", "video_channel")
+    list_filter = ("category", "video_channel", "model")
+    search_fields = ("youtube_id", "video_title", "category__name", "meeting_date", "video_channel")
     ordering = ("-id",)
     readonly_fields = ("id",)
     fieldsets = (
@@ -47,7 +56,7 @@ class TranscriptAdmin(admin.ModelAdmin):
                 "fields": (
                     "id",
                     "youtube_id",
-                    "committee",
+                    "category",
                     "meeting_date",
                     "video_title",
                     "video_channel",
@@ -266,14 +275,14 @@ class ArticleAdmin(admin.ModelAdmin):
         "id",
         "title",
         "slug",
-        "committee",
+        "category",
         "journalist",
         "tone",
         "article_type",
         "published_at",
         "youtube_id",
     )
-    list_filter = ("committee", "tone", "article_type", "journalist")
-    search_fields = ("title", "slug", "youtube_id", "committee", "transcript__meeting_date")
+    list_filter = ("category", "tone", "article_type", "journalist")
+    search_fields = ("title", "slug", "youtube__youtube_id", "category__name", "transcript__meeting_date")
     ordering = ("-published_at", "-id")
     readonly_fields = ("slug",)

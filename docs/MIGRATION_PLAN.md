@@ -15,7 +15,7 @@ Schema source of truth: `create_database.py` (not raw `inspectdb` alone).
 | **0** | Stabilize Django + Astro + `django-ninja-dev` compose profile; rebuild script | Done |
 | **1–2** | Core content + reference tables in Postgres | Done |
 | **3** | Pipeline + RAG tables in Postgres | Done |
-| **4** | Schema cleanup (committee FK/M2M, dates, art storage tuning) | Planned |
+| **4** | Schema cleanup (dates, Gutenberg-style art files) | Planned |
 
 ---
 
@@ -45,9 +45,9 @@ Schema source of truth: `create_database.py` (not raw `inspectdb` alone).
 | `tone` | `tone_id` | ✅ FK (was text; backfilled in `0006`) |
 | `article_type` | `article_type_id` | ✅ FK (was text; backfilled in `0006`) |
 | `transcript` | `transcript_id` | ✅ FK |
-| `committee` | `committee` (text) | ⏳ deferred — M2M / WP sync later; use `0006` as migration template |
+| `category` | `category_id` | ✅ FK (`on_delete` → Uncategorized) |
 
-**Still text on both models:** `Article.committee`, `Transcript.committee` (redundant copies from SQLite).
+**Still text on both models:** none for category — Article and Transcript point at `content_categories` (`0013`).
 
 ### Slice 3 — Pipeline ops ✅
 
@@ -74,7 +74,7 @@ Schema source of truth: `create_database.py` (not raw `inspectdb` alone).
 - Model: `Art` — same migration `0010`
 - SQLite: `art` (~2,796 rows) including `image_data` BLOB → Postgres `BinaryField`
 - FKs: `transcript_id`, `article_id`
-- **Note:** import may be slow/large; object-storage offload is optional later cleanup
+- **Note:** import may be slow/large. Do **not** leave art as a Postgres BLOB forever — see deferred **Art / responsive images** (Gutenberg-style files + django-pictures).
 
 ---
 
@@ -86,9 +86,13 @@ All tables from `create_database.py` are now modeled in Django except the legacy
 
 | Topic | Plan |
 |-------|------|
-| **Committee links** | Text on article/transcript; M2M + WP sync later; `0006` as FK template |
 | **`meeting_date`** | TextField; parse to date later |
-| **Art at scale** | BLOBs in Postgres for now; object storage if DB size hurts |
+| **Art / responsive images** | Gutenberg-style: original on disk + WebP/AVIF widths + `srcset`. **django-pictures** `PictureField` on `Art`, Caddy `/media/`, API returns srcset for Astro. Dump existing `image_data` into the field; pipeline writes files, not only BLOBs. Not a single in-BLOB WebP and not Astro `<Image>` on `/api/image/{id}`. |
+
+**Phase 4 todo (not started):**
+
+1. Parse `meeting_date` to a real date field
+2. Art files like Gutenberg: `PictureField` + django-pictures, Caddy `/media/`, API `srcset` for Astro, backfill BLOBs, pipeline writes files
 
 ---
 
@@ -106,6 +110,9 @@ All tables from `create_database.py` are now modeled in Django except the legacy
 | 0008 | `anchors` | Anchor |
 | 0009 | `anchor_transcript_youtube_id_fk` | Anchor → Transcript via `youtube_id` |
 | 0010 | `audit_logs_and_art` | FactCheckRemoval, SpellingCorrection, Art |
+| 0011 | `committee_to_category` | committee text → category; `committees` → `content_categories` |
+| 0012 | `alter_articletype_options_and_anchor_index` | ArticleType labels; anchor index rename |
+| 0015 | `article_transcript_protect` | Cannot delete a transcript while an article points at it |
 
 ---
 
@@ -171,9 +178,9 @@ Pipeline/RAG tables do not require a static rebuild until exposed in API or Astr
 
 | Topic | Plan |
 |-------|------|
-| **Committee links** | M2M transcript↔committee, WP API; `0006`-style FK migration |
+| **Category FK** | Done in `0013`. One desk per article/transcript. Delete → Uncategorized (not M2M). |
 | **`meeting_date`** | Parse to date in a later cleanup pass |
-| **Art BLOBs at scale** | In Postgres now; object storage if DB size hurts |
+| **Art / responsive images** | BLOBs in Postgres now. Next: `PictureField` + **django-pictures** (set `FILE_TYPES` to WebP and/or AVIF), Caddy serves `/media/`, API exposes `srcset`/`sizes`/`width`/`height` for Astro. Backfill from `image_data`; new pipeline art goes to the file field. Matches local Gutenberg (resized WebP on disk), not a CDN and not one-file WebP in the BLOB. |
 | **FastAPI pipeline** | Still uses SQLite on droplet; Postgres is django-ninja only |
 
 ---

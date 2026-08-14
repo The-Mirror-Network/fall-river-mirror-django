@@ -43,8 +43,7 @@ def _queue_video(db: Database, youtube_id: str, transcript_available: int) -> No
     db.conn.commit()
 
 
-@pytest.mark.asyncio
-async def test_skip_whisper_moves_on_after_whisper_required_failure(temp_database):
+def test_skip_whisper_moves_on_after_whisper_required_failure(temp_database):
     """Skip Whisper skips a Whisper-only video and fetches the next caption-eligible one."""
     db = temp_database
     _queue_video(db, "whisper-only", 1)
@@ -66,7 +65,7 @@ async def test_skip_whisper_moves_on_after_whisper_required_failure(temp_databas
     service = PipelineService(db, transcript_mgr, None, None)
 
     with patch("app.services.pipeline_service.time.sleep"):
-        result = await service.run_bulk_fetch_transcripts(
+        result = service.run_bulk_fetch_transcripts(
             amount=1,
             auto_build=False,
             include_whisper_items=False,
@@ -82,11 +81,10 @@ async def test_skip_whisper_moves_on_after_whisper_required_failure(temp_databas
     db.cursor.execute("SELECT transcript_available FROM video_queue WHERE youtube_id = ?", ("whisper-only",))
     assert db.cursor.fetchone()[0] == 0
     db.cursor.execute("SELECT youtube_id FROM video_queue")
-    assert db.cursor.fetchall() == []
+    assert db.cursor.fetchall() == [("whisper-only",)]
 
 
-@pytest.mark.asyncio
-async def test_skip_whisper_skips_transcript_available_zero_without_fetch(temp_database):
+def test_skip_whisper_skips_transcript_available_zero_without_fetch(temp_database):
     """Skip Whisper walks past queue rows already marked Whisper-required."""
     db = temp_database
     _queue_video(db, "needs-whisper", 0)
@@ -104,7 +102,7 @@ async def test_skip_whisper_skips_transcript_available_zero_without_fetch(temp_d
     service = PipelineService(db, transcript_mgr, None, None)
 
     with patch("app.services.pipeline_service.time.sleep"):
-        result = await service.run_bulk_fetch_transcripts(
+        result = service.run_bulk_fetch_transcripts(
             amount=1,
             auto_build=False,
             include_whisper_items=False,

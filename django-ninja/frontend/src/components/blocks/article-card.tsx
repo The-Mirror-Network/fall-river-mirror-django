@@ -8,6 +8,7 @@ import {
 import { ReadTime } from "@/components/blocks/read-time";
 import { SectionBadge } from "@/components/blocks/section-badge";
 import { truncateSummaryHtml } from "@/lib/format";
+import { categoryArchiveHref } from "@/lib/archive";
 
 export type ArticleCardProps = {
   section: string;
@@ -47,7 +48,7 @@ export function ArticleCard({
       ) : null}
 
       <CardHeader className="gap-1.5 px-0">
-        <SectionBadge>{section}</SectionBadge>
+        <SectionBadge href={categoryArchiveHref(section)}>{section}</SectionBadge>
         <CardTitle className="nyt-headline-sm font-heading">
           <a
             href={`/articles/${slug}/`}
@@ -57,7 +58,7 @@ export function ArticleCard({
           </a>
         </CardTitle>
         {meetingDate ? (
-          <p className="font-sans text-[0.7rem] uppercase tracking-wide text-muted-foreground">
+          <p className="font-sans text-base uppercase tracking-wide text-muted-foreground">
             {meetingDate}
           </p>
         ) : null}

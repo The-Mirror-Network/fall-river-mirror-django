@@ -1,99 +1,36 @@
-"""Committee / event taxonomy — source of truth: WordPress categories.
+"""Category lookup seed — sourced from the active CATEGORY_TAXONOMY pack.
 
-Synced from the live WP taxonomy (Aug 2026). Some labels are known typos
-or near-duplicates; fix in admin or a future cleanup pass.
+Historically this file listed WordPress committee names. The Mirror API now
+seeds ``content_categories`` from ``app.data.taxonomies`` so pipeline
+classification and the Django lookup table stay aligned.
 """
 
-# fmt: off
-CANONICAL_COMMITTEE_NAMES: tuple[str, ...] = (
-    "5.4.26 Conservation Commission",
-    "9/11 Ceremony",
-    "Ad Hoc Committee on Subdivisions",
-    "Baseball",
-    "Basketball",
-    "Board of Assesors",
-    "Board of Assessors",
-    "Board of Health",
-    "Ceremonies",
-    "Christmas Events",
-    "City Council",
-    "City Council – Committee on Public Safety",
-    "Commission on Disabiity",
-    "Community Development Agency",
-    "Community Preservation Commission",
-    "Community Preservation Committee",
-    "Conservation",
-    "Conservation Commission",
-    "Council on Aging",
-    "Covid",
-    "Cultural Council",
-    "Disability Commission",
-    "Early and Special Alternative Education Subcommittee",
-    "Election",
-    "Election Commission",
-    "Evaluation Sub Committee",
-    "Facilities & Operations Subcommittee",
-    "Facilities and Operations Subcommittee",
-    "Fall River Board of Health",
-    "Fall River School Committee – Evaluation Subcommittee",
-    "Finance",
-    "Finance Subcommittee",
-    "Football",
-    "Grievance Subcommittee",
-    "Health and Environmental Affairs",
-    "Historical Commission",
-    "Holidays",
-    "Housing Authority",
-    "Instructional Subcommittee",
-    "Library Board of Trustees",
-    "Licensing Board",
-    "Mission Statement",
-    "Municipal Bid Opening",
-    "Ordinances & Legislation",
-    "Parent and Community Outreach Subcommittee",
-    "Park Board",
-    "Planning",
-    "Planning Board",
-    "Police and Public Palooza",
-    "Policy Subcommittee",
-    "Port Authority",
-    "POW/MIA Day",
-    "Press Conference",
-    "Public Hearing",
-    "Public Safety",
-    "Public Safety Subcommittee",
-    "Public Service Announcements",
-    "Purple Heart Day",
-    "Redevelopment Authority Board",
-    "Retirement Board",
-    "School Committee",
-    "Sewer Board",
-    "Sewer Commission",
-    "Soccer",
-    "Softball",
-    "Special Ed / Alternative Ed and Early Childhood Subcommittee",
-    "Special Event",
-    "Special Events",
-    "Special Meetings",
-    "Sports",
-    "Stamp Out Hunger at Main Post Office",
-    "State of the City Address",
-    "Subcommittee on Economic Development and Tourism",
-    "Subcommittee on Health and Environmental Affairs",
-    "Subcommittee on Human Services, Housing, Youth and Elder Affairs",
-    "Subcommittee on Ordinances and Legislation",
-    "Subcommittee on Public Works and Transportation",
-    "Subcommittee on Real Estate",
-    "Subcommittee on Regulations",
-    "Tax Increment Finance Board",
-    "Technology Subcommittee",
-    "Ticket Amnesty",
-    "Traffic Board",
-    "Traffic Commission",
-    "Veterans Events",
-    "Volleyball",
-    "Water Board",
-    "Watuppa Water Board",
-    "Zoning Board of Appeals",
-)
-# fmt: on
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+
+def _ensure_app_on_path() -> None:
+    """``app`` lives next to ``api`` in django-ninja/backend."""
+    backend = Path(__file__).resolve().parents[2]
+    backend_s = str(backend)
+    if backend_s not in sys.path:
+        sys.path.insert(0, backend_s)
+
+
+def get_canonical_category_names() -> tuple[str, ...]:
+    _ensure_app_on_path()
+    from app.data.taxonomies.registry import get_category_taxonomy
+
+    return get_category_taxonomy().names
+
+
+# Eager snapshot for importers that expect a module-level tuple.
+try:
+    CANONICAL_CATEGORY_NAMES: tuple[str, ...] = get_canonical_category_names()
+except Exception:  # pragma: no cover - fallback if app package unavailable
+    CANONICAL_CATEGORY_NAMES = ()
+
+# Back-compat for migrate_sqlite_to_postgres and older imports.
+CANONICAL_COMMITTEE_NAMES = CANONICAL_CATEGORY_NAMES

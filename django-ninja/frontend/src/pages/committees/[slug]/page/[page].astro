@@ -1,0 +1,87 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { EmptyState } from "@/components/blocks/empty-state";
+import { LatestGrid } from "@/components/blocks/latest-grid";
+import { ArchivePagination } from "@/components/pagination-basic-3";
+import {
+  ARCHIVE_PAGE_SIZE,
+  committeeHref,
+  toArchiveCards,
+  type ArticlePage,
+  type CategoryLink,
+} from "@/lib/archive";
+
+const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+
+export async function getStaticPaths() {
+  const base = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+  const res = await fetch(`${base}/api/categories`);
+  if (!res.ok) return [];
+  const categories: CategoryLink[] = await res.json();
+  const paths: { params: { slug: string; page: string }; props: { name: string } }[] =
+    [];
+  for (const category of categories) {
+    const totalPages = Math.ceil(category.article_count / ARCHIVE_PAGE_SIZE);
+    for (let page = 2; page <= totalPages; page++) {
+      paths.push({
+        params: { slug: category.slug, page: String(page) },
+        props: { name: category.name },
+      });
+    }
+  }
+  return paths;
+}
+
+const { name } = Astro.props;
+const { slug, page } = Astro.params;
+const pageNum = Number.parseInt(page ?? "2", 10);
+
+let pageData: ArticlePage | null = null;
+let fetchError: string | null = null;
+
+if (!Number.isFinite(pageNum) || pageNum < 2) {
+  fetchError = "Invalid page";
+} else {
+  try {
+    const params = new URLSearchParams({
+      page: String(pageNum),
+      page_size: String(ARCHIVE_PAGE_SIZE),
+      category: name,
+    });
+    const res = await fetch(`${apiBase}/api/articles/pages?${params}`);
+    if (!res.ok) {
+      fetchError = `API returned ${res.status}`;
+    } else {
+      pageData = await res.json();
+    }
+  } catch (err) {
+    fetchError = err instanceof Error ? err.message : String(err);
+  }
+}
+
+const articles = pageData?.items ?? [];
+const currentPage = pageData?.page ?? pageNum;
+const totalPages = pageData?.total_pages ?? 0;
+const hrefForPage = (n: number) => committeeHref(slug ?? "", n);
+---
+
+<Layout title={`${name} — Page ${currentPage} — Fall River Mirror`}>
+  {
+    fetchError || articles.length === 0 ? (
+      <EmptyState error={fetchError} />
+    ) : (
+      <>
+        <LatestGrid
+          title={`${name} — Page ${currentPage}`}
+          titleHref={committeeHref(slug ?? "", 1)}
+          articles={toArchiveCards(articles)}
+        />
+        <ArchivePagination
+          page={currentPage}
+          totalPages={totalPages}
+          hrefForPage={hrefForPage}
+        />
+      </>
+    )
+  }
+</Layout>

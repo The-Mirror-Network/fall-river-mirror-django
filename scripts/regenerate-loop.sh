@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-BASE_URL="${PIPELINE_API_BASE_URL:-http://127.0.0.1:3004}"
+BASE_URL="${PIPELINE_API_BASE_URL:-http://127.0.0.1:8005/api}"
 AMOUNT="${REGEN_AMOUNT:-4}"
 SLEEP_SEC="${REGEN_SLEEP_SEC:-300}"
 END_HOUR="${REGEN_END_HOUR:-23}"
@@ -23,7 +23,7 @@ past_end_time() {
   [ "$hour" -ge "$END_HOUR" ]
 }
 
-query_string="journalist=FRJ1&tone=professional&article_type=sequential_news&image_model=gpt-image-1&sync_to_wordpress=true"
+query_string="journalist=FRJ1&tone=professional&article_type=sequential_news&image_model=gpt-image-1&sync_to_wordpress=false"
 URL="${BASE_URL}/pipeline/regenerate/${AMOUNT}?${query_string}"
 
 log "regenerate-loop start amount=${AMOUNT} sleep=${SLEEP_SEC}s end_hour=${END_HOUR} url=${BASE_URL}"

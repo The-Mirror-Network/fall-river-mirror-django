@@ -17,10 +17,10 @@ class StubPipelineService:
         self.write_call = None
         self.image_call = None
 
-    async def run_build_queue(self, channel_url, amount, skip_youtube_ids_on_wp=None):
+    def run_build_queue(self, channel_url, amount, skip_youtube_ids_on_wp=None):
         return {"success": True, "message": "ok", "results": {"newly_queued": 0}}
 
-    async def run_channel_first_prepare(
+    def run_channel_first_prepare(
         self,
         amount,
         channel_url=None,
@@ -41,7 +41,7 @@ class StubPipelineService:
             "results": [],
         }
 
-    async def run_bulk_fetch_transcripts(
+    def run_bulk_fetch_transcripts(
         self,
         amount,
         auto_build,
@@ -56,7 +56,7 @@ class StubPipelineService:
             "results": [],
         }
 
-    async def run_bulk_extract_anchors(
+    def run_bulk_extract_anchors(
         self,
         amount,
         *,
@@ -78,7 +78,7 @@ class StubPipelineService:
             "results": [{"success": True, "youtube_id": "stub-target-id"}],
         }
 
-    async def run_bulk_write_articles(
+    def run_bulk_write_articles(
         self,
         amount,
         journalist,

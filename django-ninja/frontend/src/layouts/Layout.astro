@@ -3,6 +3,7 @@ import "@/styles/global.css";
 import { BackToTop } from "@/components/blocks/back-to-top";
 import { SiteHeader } from "@/components/blocks/site-header";
 import { SiteFooter } from "@/components/blocks/site-footer";
+import type { CategoryLink } from "@/lib/archive";
 
 interface Props {
   title: string;
@@ -18,6 +19,17 @@ const today = new Date().toLocaleDateString("en-US", {
   day: "numeric",
   year: "numeric",
 });
+
+const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+let categories: CategoryLink[] = [];
+try {
+  const res = await fetch(`${apiBase}/api/categories`);
+  if (res.ok) {
+    categories = await res.json();
+  }
+} catch {
+  categories = [];
+}
 ---
 
 <!doctype html>
@@ -49,7 +61,7 @@ const today = new Date().toLocaleDateString("en-US", {
   </head>
   <body class="min-h-screen bg-background text-foreground">
     <div class="mx-auto flex min-h-screen max-w-7xl flex-col px-4 sm:px-6 lg:px-8">
-      <SiteHeader client:load today={today} />
+      <SiteHeader client:load today={today} categories={categories} />
 
       <main class="flex-1 py-8 lg:py-10">
         <slot />

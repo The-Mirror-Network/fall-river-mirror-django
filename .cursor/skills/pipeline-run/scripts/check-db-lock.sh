@@ -3,7 +3,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../../../" && pwd)"
-DB="${PIPELINE_DB:-${REPO_ROOT}/app/data/fr-mirror.db}"
+DB="${PIPELINE_DB:-${REPO_ROOT}/django-ninja/backend/app/data/fr-mirror.db}"
 
 if [ ! -f "$DB" ]; then
   echo "ERROR: Database not found: $DB" >&2

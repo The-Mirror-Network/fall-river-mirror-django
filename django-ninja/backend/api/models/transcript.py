@@ -1,8 +1,16 @@
 from django.db import models
 
+from api.models.category import Category, get_uncategorized, get_uncategorized_id
+
 
 class Transcript(models.Model):
-    committee = models.TextField(blank=True, default="")
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.SET(get_uncategorized),
+        default=get_uncategorized_id,
+        db_column="category_id",
+        related_name="transcripts",
+    )
     youtube_id = models.TextField(blank=True, default="", unique=True, db_index=True)
     content = models.TextField(blank=True, default="")
     meeting_date = models.TextField(blank=True, default="")

@@ -61,6 +61,10 @@
   --color-ink: var(--ink);
   --color-paper: var(--paper);
   --color-chrome: var(--chrome);
+  --text-xs: 1rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -177,7 +181,7 @@
 
 @layer components {
   .nyt-kicker {
-    @apply text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+    @apply text-base font-semibold uppercase tracking-[0.14em] text-muted-foreground;
     font-family: var(--font-sans);
   }
 
@@ -202,14 +206,14 @@
   .nyt-headline-sm {
     @apply font-bold tracking-[-0.01em] text-foreground;
     font-family: var(--font-heading);
-    font-size: clamp(1.05rem, 0.95rem + 0.25vw, 1.125rem);
+    font-size: clamp(1.05rem, 1rem + 0.25vw, 1.125rem);
     line-height: 1.22;
     font-size-adjust: from-font;
     text-wrap: balance;
   }
 
   .nyt-dek {
-    @apply text-[0.9375rem] leading-relaxed text-foreground sm:text-base;
+    @apply text-base leading-relaxed text-foreground;
     font-family: var(--font-serif);
   }
 
@@ -340,6 +344,6 @@
   }
 
   .article-summary-compact :where(li) {
-    @apply text-sm leading-snug;
+    @apply text-base leading-snug;
   }
 }

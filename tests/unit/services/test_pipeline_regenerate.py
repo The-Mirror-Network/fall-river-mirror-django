@@ -162,8 +162,7 @@ def test_regenerate_creates_article_when_missing(temp_database):
     assert article["transcript_id"] == transcript_id
 
 
-@pytest.mark.asyncio
-async def test_bulk_extract_anchors_reports_requested_vs_found(temp_database):
+def test_bulk_extract_anchors_reports_requested_vs_found(temp_database):
     db = temp_database
     for i in range(3):
         db.cursor.execute(
@@ -178,7 +177,7 @@ async def test_bulk_extract_anchors_reports_requested_vs_found(temp_database):
         return {"success": True, "youtube_id": youtube_id}
 
     with patch.object(service, "run_extract_anchors", side_effect=fake_extract):
-        result = await service.run_bulk_extract_anchors(8)
+        result = service.run_bulk_extract_anchors(8)
 
     assert result["requested"] == 8
     assert result["found_without_anchors"] == 3
@@ -188,8 +187,7 @@ async def test_bulk_extract_anchors_reports_requested_vs_found(temp_database):
     assert "found 3" in result["message"]
 
 
-@pytest.mark.asyncio
-async def test_bulk_extract_anchors_with_only_youtube_ids_passes_sql_bindings(temp_database):
+def test_bulk_extract_anchors_with_only_youtube_ids_passes_sql_bindings(temp_database):
     """Channel-first pipeline passes only_youtube_ids without skip_youtube_ids."""
     db = temp_database
     db.cursor.execute(
@@ -208,7 +206,7 @@ async def test_bulk_extract_anchors_with_only_youtube_ids_passes_sql_bindings(te
         return {"success": True, "youtube_id": youtube_id}
 
     with patch.object(service, "run_extract_anchors", side_effect=fake_extract):
-        result = await service.run_bulk_extract_anchors(
+        result = service.run_bulk_extract_anchors(
             1,
             skip_youtube_ids=None,
             only_youtube_ids=["target-vid"],

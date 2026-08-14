@@ -48,34 +48,36 @@ def _seed_anchor(db: Database, youtube_id: str) -> None:
     db.conn.commit()
 
 
-@pytest.mark.asyncio
-async def test_only_youtube_ids_writes_extracted_video_not_oldest_backlog(temp_database):
+def test_only_youtube_ids_writes_extracted_video_not_oldest_backlog(temp_database):
     db = temp_database
     _seed_transcript(db, "old-backlog")
     _seed_anchor(db, "old-backlog")
     _seed_transcript(db, "fresh-video")
     _seed_anchor(db, "fresh-video")
 
-    service = PipelineService(db, None, None, None)
+    service = PipelineService(db, None, MagicMock(), None)
     journalist_id = _seed_journalist(db)
 
+    mock_journalist = MagicMock()
+    mock_journalist.generate_article.return_value = {
+        "title": "Fresh Title",
+        "content": "<p>fresh body</p>",
+    }
+
     with patch.object(
-        service, "_resolve_journalist_instance", return_value=(MagicMock(), journalist_id)
+        service, "_resolve_journalist_instance", return_value=(mock_journalist, journalist_id)
     ):
-        with patch.object(
-            service,
-            "_generate_article_from_anchors",
-            return_value={"title": "Fresh Title", "content": "<p>fresh body</p>"},
-        ):
-            with patch.object(service, "get_latest_executive_summary_bullets", return_value=[]):
-                with patch.object(service, "get_unresolved_audit_notes", return_value=[]):
-                    result = await service.run_bulk_write_articles(
-                        1,
-                        Journalist.FR_J1,
-                        Tone.PROFESSIONAL,
-                        ArticleType.SEQUENTIAL_NEWS,
-                        only_youtube_ids=["fresh-video"],
-                    )
+        with patch.object(service, "build_article_context_from_anchors", return_value="anchors"):
+            with patch.object(service, "_build_journalist_full_context", return_value="full"):
+                with patch.object(service, "get_latest_executive_summary_bullets", return_value=[]):
+                    with patch.object(service, "get_unresolved_audit_notes", return_value=[]):
+                        result = service.run_bulk_write_articles(
+                            1,
+                            Journalist.FR_J1,
+                            Tone.PROFESSIONAL,
+                            ArticleType.SEQUENTIAL_NEWS,
+                            only_youtube_ids=["fresh-video"],
+                        )
 
     assert result["articles_generated"] == 1
     assert result["results"][0]["youtube_id"] == "fresh-video"

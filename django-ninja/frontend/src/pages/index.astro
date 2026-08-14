@@ -3,11 +3,13 @@ import Layout from "@/layouts/Layout.astro";
 import { TopStories } from "@/components/blocks/top-stories";
 import { LatestGrid } from "@/components/blocks/latest-grid";
 import { EmptyState } from "@/components/blocks/empty-state";
+import { SportsDesk } from "@/components/blocks/sports-desk";
 import { deskLabel, formatMeetingDate } from "@/lib/format";
+import { categoryArchiveHref } from "@/lib/archive";
 
 const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
 const topDesks = "city_council,school";
-const excludeFromLatest = "city_council,school,historical,public_safety";
+const excludeFromLatest = "city_council,school,historical,public_safety,sports";
 
 type Article = {
   slug: string;
@@ -17,13 +19,16 @@ type Article = {
   meeting_date: string;
   image_url: string;
   section: string;
+  category: string;
   committee: string;
   read_minutes: number;
 };
 
 function toCards(articles: Article[]) {
   return articles.map((article) => ({
-    section: deskLabel(article.committee || article.section),
+    section: deskLabel(
+      article.category || article.committee || article.section,
+    ),
     title: article.title,
     summary: article.summary,
     slug: article.slug,
@@ -37,19 +42,22 @@ let topArticles: Article[] = [];
 let historicalArticles: Article[] = [];
 let latestArticles: Article[] = [];
 let publicSafetyArticles: Article[] = [];
+let sportsArticles: Article[] = [];
 let fetchError: string | null = null;
 
 try {
-  const [topRes, historicalRes, latestRes, publicSafetyRes] = await Promise.all([
-    fetch(
-      `${apiBase}/api/articles?desks=${encodeURIComponent(topDesks)}&limit=8`
-    ),
-    fetch(`${apiBase}/api/articles?desks=historical&limit=6`),
-    fetch(
-      `${apiBase}/api/articles?exclude_desks=${encodeURIComponent(excludeFromLatest)}&limit=9`
-    ),
-    fetch(`${apiBase}/api/articles?desks=public_safety&limit=6`),
-  ]);
+  const [topRes, historicalRes, latestRes, publicSafetyRes, sportsRes] =
+    await Promise.all([
+      fetch(
+        `${apiBase}/api/articles?desks=${encodeURIComponent(topDesks)}&limit=8`,
+      ),
+      fetch(`${apiBase}/api/articles?desks=historical&limit=6`),
+      fetch(
+        `${apiBase}/api/articles?exclude_desks=${encodeURIComponent(excludeFromLatest)}&limit=9`,
+      ),
+      fetch(`${apiBase}/api/articles?desks=public_safety&limit=6`),
+      fetch(`${apiBase}/api/articles?desks=sports&limit=6`),
+    ]);
 
   if (!topRes.ok) {
     fetchError = `API returned ${topRes.status}`;
@@ -74,6 +82,12 @@ try {
   } else {
     publicSafetyArticles = await publicSafetyRes.json();
   }
+
+  if (!sportsRes.ok) {
+    fetchError = fetchError ?? `API returned ${sportsRes.status}`;
+  } else {
+    sportsArticles = await sportsRes.json();
+  }
 } catch (err) {
   fetchError = err instanceof Error ? err.message : String(err);
 }
@@ -82,7 +96,8 @@ const hasAny =
   topArticles.length > 0 ||
   historicalArticles.length > 0 ||
   latestArticles.length > 0 ||
-  publicSafetyArticles.length > 0;
+  publicSafetyArticles.length > 0 ||
+  sportsArticles.length > 0;
 ---
 
 <Layout title="Fall River Mirror">
@@ -97,7 +112,7 @@ const hasAny =
           summary: article.summary,
           meetingDate: formatMeetingDate(article.meeting_date),
           imageUrl: article.image_url || undefined,
-          committee: article.committee || article.section,
+          category: article.category || article.committee || article.section,
           readMinutes: article.read_minutes,
         }))}
       />
@@ -109,9 +124,16 @@ const hasAny =
       <div class="mt-12">
         <LatestGrid
           title="Public Safety"
+          titleHref={categoryArchiveHref("Public Safety")}
           articles={toCards(publicSafetyArticles)}
         />
       </div>
+    )
+  }
+
+  {
+    sportsArticles.length > 0 && (
+      <SportsDesk articles={toCards(sportsArticles)} />
     )
   }
 
@@ -120,6 +142,7 @@ const hasAny =
       <div class="mt-12">
         <LatestGrid
           title="Historical Commission"
+          titleHref={categoryArchiveHref("Historical Commission")}
           articles={toCards(historicalArticles)}
         />
       </div>

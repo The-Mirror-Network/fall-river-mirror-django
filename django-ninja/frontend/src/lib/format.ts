@@ -37,13 +37,14 @@ export function summaryDek(html: string, maxChars = 160): string {
   return `${text.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
-export function deskLabel(committee: string): string {
-  const value = committee.trim();
+export function deskLabel(category: string): string {
+  const value = category.trim();
   if (!value) return "Fall River";
   if (/school/i.test(value)) return "School Committee";
   if (/public safety/i.test(value)) return "Public Safety";
   if (/city council|council/i.test(value)) return "City Council";
   if (/historic/i.test(value)) return "Historical Commission";
+  if (/sport/i.test(value)) return "Sports";
   return value;
 }
 

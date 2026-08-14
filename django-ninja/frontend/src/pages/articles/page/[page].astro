@@ -1,0 +1,75 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { EmptyState } from "@/components/blocks/empty-state";
+import { LatestGrid } from "@/components/blocks/latest-grid";
+import { ArchivePagination } from "@/components/pagination-basic-3";
+import {
+  ARCHIVE_PAGE_SIZE,
+  archiveHref,
+  toArchiveCards,
+  type ArticlePage,
+} from "@/lib/archive";
+
+const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+
+export async function getStaticPaths() {
+  const base = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+  const res = await fetch(
+    `${base}/api/articles/pages?page=1&page_size=${ARCHIVE_PAGE_SIZE}`
+  );
+  if (!res.ok) {
+    throw new Error(`archive getStaticPaths: API ${res.status}`);
+  }
+  const data: ArticlePage = await res.json();
+  const totalPages = data.total_pages ?? 0;
+  if (totalPages < 2) return [];
+  return Array.from({ length: totalPages - 1 }, (_, i) => ({
+    params: { page: String(i + 2) },
+  }));
+}
+
+const pageNum = Number.parseInt(Astro.params.page ?? "2", 10);
+let pageData: ArticlePage | null = null;
+let fetchError: string | null = null;
+
+if (!Number.isFinite(pageNum) || pageNum < 2) {
+  fetchError = "Invalid page";
+} else {
+  try {
+    const res = await fetch(
+      `${apiBase}/api/articles/pages?page=${pageNum}&page_size=${ARCHIVE_PAGE_SIZE}`
+    );
+    if (!res.ok) {
+      fetchError = `API returned ${res.status}`;
+    } else {
+      pageData = await res.json();
+    }
+  } catch (err) {
+    fetchError = err instanceof Error ? err.message : String(err);
+  }
+}
+
+const articles = pageData?.items ?? [];
+const currentPage = pageData?.page ?? pageNum;
+const totalPages = pageData?.total_pages ?? 0;
+---
+
+<Layout title={`Archive — Page ${currentPage} — Fall River Mirror`}>
+  {
+    fetchError || articles.length === 0 ? (
+      <EmptyState error={fetchError} />
+    ) : (
+      <>
+        <LatestGrid
+          title={`Archive — Page ${currentPage}`}
+          articles={toArchiveCards(articles)}
+        />
+        <ArchivePagination
+          page={currentPage}
+          totalPages={totalPages}
+          hrefForPage={archiveHref}
+        />
+      </>
+    )
+  }
+</Layout>

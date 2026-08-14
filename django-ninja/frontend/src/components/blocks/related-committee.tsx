@@ -1,4 +1,5 @@
 import { deskLabel } from "@/lib/format";
+import { categoryArchiveHref } from "@/lib/archive";
 
 export type RelatedArticle = {
   slug: string;
@@ -7,25 +8,30 @@ export type RelatedArticle = {
 };
 
 type RelatedCommitteeProps = {
-  committee: string;
+  category: string;
   articles: RelatedArticle[];
 };
 
 export function RelatedCommittee({
-  committee,
+  category,
   articles,
 }: RelatedCommitteeProps) {
   if (articles.length === 0) return null;
 
-  const label = deskLabel(committee);
+  const label = deskLabel(category);
 
   return (
     <div>
-      <p className="font-sans text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-brand">
+      <p className="font-sans text-base font-semibold uppercase tracking-[0.14em] text-brand">
         More from
       </p>
       <h2 className="font-heading mt-1 text-lg font-bold tracking-tight text-foreground">
-        {label}
+        <a
+          href={categoryArchiveHref(category)}
+          className="transition-colors hover:text-muted-foreground"
+        >
+          {label}
+        </a>
       </h2>
       <ul className="mt-5 divide-y divide-border border-t border-border">
         {articles.map((article) => (
@@ -39,7 +45,7 @@ export function RelatedCommittee({
               </a>
             </h3>
             {article.meetingDate ? (
-              <p className="mt-1.5 font-sans text-[0.7rem] uppercase tracking-wide text-muted-foreground">
+              <p className="mt-1.5 font-sans text-base uppercase tracking-wide text-muted-foreground">
                 {article.meetingDate}
               </p>
             ) : null}

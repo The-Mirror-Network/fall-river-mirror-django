@@ -7,7 +7,7 @@ google-genai>=1.13.0,<2.0.0
 youtube-transcript-api
 sqlalchemy>=2.0.0
 alembic>=1.13.0
-# Shared Postgres with django-ninja (FR_MIRROR_DB_BACKEND=postgres)
+# Shared Postgres with django-ninja (APP_DB=postgres)
 django>=5.1,<6
 psycopg2-binary>=2.9,<3
 httpx>=0.24.0

@@ -9,13 +9,16 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev gcc \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY django-ninja/backend/requirements.txt /tmp/django-requirements.txt
+COPY requirements.txt /tmp/pipeline-requirements.txt
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir \
+        -r /tmp/django-requirements.txt \
+        -r /tmp/pipeline-requirements.txt
 
 RUN groupadd -g 1000 app && useradd -m -u 1000 -g 1000 app
 
-COPY . .
+COPY django-ninja/backend /app
 RUN chown -R app:app /app
 
 USER app

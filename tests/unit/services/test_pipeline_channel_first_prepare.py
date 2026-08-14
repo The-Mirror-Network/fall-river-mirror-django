@@ -1,6 +1,6 @@
 """Unit tests for channel-first pipeline target selection."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -53,8 +53,7 @@ def _seed_transcript(
     db.conn.commit()
 
 
-@pytest.mark.asyncio
-async def test_channel_first_p1_reuses_newest_transcript_without_article(temp_database):
+def test_channel_first_p1_reuses_newest_transcript_without_article(temp_database):
     db = temp_database
     _seed_transcript(db, "newest", with_article=False)
     _seed_transcript(db, "older", with_article=False)
@@ -64,13 +63,12 @@ async def test_channel_first_p1_reuses_newest_transcript_without_article(temp_da
     with patch(
         "app.services.pipeline_service.VideoQueueManager"
     ) as mock_vqm_cls:
-        mock_vqm = AsyncMock()
-        mock_vqm.__aenter__.return_value = mock_vqm
-        mock_vqm.__aexit__.return_value = None
-        mock_vqm.scrape_youtube_ids = AsyncMock(return_value=["newest", "older"])
+        mock_vqm = MagicMock()
+        mock_vqm.__enter__.return_value = mock_vqm
+        mock_vqm.scrape_youtube_ids.return_value = ["newest", "older"]
         mock_vqm_cls.return_value = mock_vqm
 
-        result = await service.run_channel_first_prepare(1, channel_url="https://example.com/channel")
+        result = service.run_channel_first_prepare(1, channel_url="https://example.com/channel")
 
     assert result["success"] is True
     assert result["target_youtube_ids"] == ["newest"]
@@ -79,8 +77,7 @@ async def test_channel_first_p1_reuses_newest_transcript_without_article(temp_da
     assert result["results"][0]["status"] == "reused_transcript"
 
 
-@pytest.mark.asyncio
-async def test_channel_first_skips_transcript_with_article_then_p2_fetches(temp_database):
+def test_channel_first_skips_transcript_with_article_then_p2_fetches(temp_database):
     db = temp_database
     _seed_transcript(db, "done", with_article=True)
 
@@ -95,16 +92,15 @@ async def test_channel_first_skips_transcript_with_article_then_p2_fetches(temp_
     with patch(
         "app.services.pipeline_service.VideoQueueManager"
     ) as mock_vqm_cls:
-        mock_vqm = AsyncMock()
-        mock_vqm.__aenter__.return_value = mock_vqm
-        mock_vqm.__aexit__.return_value = None
-        mock_vqm.scrape_youtube_ids = AsyncMock(return_value=["done", "fresh"])
+        mock_vqm = MagicMock()
+        mock_vqm.__enter__.return_value = mock_vqm
+        mock_vqm.scrape_youtube_ids.return_value = ["done", "fresh"]
         mock_vqm._check_captions = MagicMock(return_value=True)
         mock_vqm_cls.return_value = mock_vqm
 
         with patch.object(service, "_is_unplayable_video_error", return_value=False):
             with patch("app.services.pipeline_service.time.sleep"):
-                result = await service.run_channel_first_prepare(
+                result = service.run_channel_first_prepare(
                     1, channel_url="https://example.com/channel"
                 )
 

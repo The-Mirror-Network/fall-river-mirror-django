@@ -28,7 +28,7 @@ class RegenerateStubPipelineService:
         self.regenerate_calls: list[str] = []
         self.image_calls: list[int] = []
 
-    async def run_bulk_extract_anchors(
+    def run_bulk_extract_anchors(
         self,
         amount,
         *,

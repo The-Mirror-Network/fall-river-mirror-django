@@ -6,11 +6,8 @@ import { RelatedCommittee } from "@/components/blocks/related-committee";
 import { SectionBadge } from "@/components/blocks/section-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import {
-  deskLabel,
-  formatMeetingDate,
-  formatMeetingDateLong,
-} from "@/lib/format";
+import { deskLabel, formatMeetingDate, formatMeetingDateLong } from "@/lib/format";
+import { categoryArchiveHref } from "@/lib/archive";
 import { cn } from "@/lib/utils";
 
 const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
@@ -19,6 +16,7 @@ type ArticleListItem = {
   slug: string;
   title: string;
   meeting_date: string;
+  category: string;
   committee: string;
 };
 
@@ -32,6 +30,7 @@ type ArticleDetail = {
   section: string;
   content: string;
   journalist: string;
+  category: string;
   committee: string;
   read_minutes: number;
   youtube_id: string;
@@ -67,10 +66,11 @@ try {
   fetchError = err instanceof Error ? err.message : String(err);
 }
 
-if (article?.committee?.trim()) {
+const articleCategory = (article?.category || article?.committee || "").trim();
+if (article && articleCategory) {
   try {
     const params = new URLSearchParams({
-      committee: article.committee.trim(),
+      category: articleCategory,
       exclude_slug: article.slug,
       limit: "4",
     });
@@ -111,8 +111,12 @@ const relatedItems = related.map((item) => ({
     article && (
       <article>
         <header class="max-w-4xl">
-          <SectionBadge>
-            {deskLabel(article.committee || article.section)}
+          <SectionBadge
+            href={categoryArchiveHref(
+              article.category || article.committee || article.section
+            )}
+          >
+            {deskLabel(article.category || article.committee || article.section)}
           </SectionBadge>
           <h1 class="nyt-headline-page mt-3">{article.title}</h1>
           <p class="mt-4 font-sans text-sm uppercase tracking-[0.12em] text-muted-foreground">
@@ -176,11 +180,11 @@ const relatedItems = related.map((item) => ({
           {relatedItems.length > 0 ? (
             <aside
               class="mt-12 border-t border-border pt-8 lg:col-span-4 lg:mt-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8 xl:col-span-3 xl:pl-10"
-              aria-label={`More from ${deskLabel(article.committee)}`}
+              aria-label={`More from ${deskLabel(article.category || article.committee)}`}
             >
               <div class="lg:sticky lg:top-24">
                 <RelatedCommittee
-                  committee={article.committee}
+                  category={article.category || article.committee}
                   articles={relatedItems}
                 />
               </div>
@@ -205,7 +209,7 @@ const relatedItems = related.map((item) => ({
           <MeetingPlayer
             client:load
             youtubeId={article.youtube_id}
-            title={deskLabel(article.committee || article.section)}
+            title={deskLabel(article.category || article.committee || article.section)}
           />
         ) : null}
       </article>

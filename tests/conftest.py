@@ -8,7 +8,12 @@ for externals) instead of production dependencies, so tests run without
 hitting YouTube, WordPress, or the real database.
 """
 
+import os
 from unittest.mock import Mock
+
+# FastAPI route tests use in-memory SQLite. Force this before app.main import
+# (open_app_database now defaults to Postgres).
+os.environ["APP_DB"] = "sqlite"
 
 import pytest
 from fastapi.testclient import TestClient

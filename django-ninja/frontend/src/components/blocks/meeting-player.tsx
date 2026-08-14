@@ -138,7 +138,7 @@ export function MeetingPlayer({ youtubeId, title }: MeetingPlayerProps) {
           onClick={() => setVisible(true)}
           className={cn(
             "hard-shadow fixed bottom-5 left-5 z-40 px-3 py-2",
-            "font-sans text-[0.65rem] font-semibold uppercase tracking-[0.14em]"
+            "font-sans text-base font-semibold uppercase tracking-[0.14em]"
           )}
         >
           Show meeting video
@@ -170,7 +170,7 @@ export function MeetingPlayer({ youtubeId, title }: MeetingPlayerProps) {
         </div>
         <div className="flex items-start justify-between gap-2 border-t border-chrome px-3 py-2">
           <div className="min-w-0">
-            <p className="font-sans text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-brand">
+            <p className="font-sans text-base font-semibold uppercase tracking-[0.14em] text-brand">
               Meeting video
             </p>
             {title ? (
@@ -178,7 +178,7 @@ export function MeetingPlayer({ youtubeId, title }: MeetingPlayerProps) {
                 {title}
               </p>
             ) : null}
-            <p className="mt-0.5 font-sans text-[0.7rem] text-muted-foreground">
+            <p className="mt-0.5 font-sans text-base text-muted-foreground">
               {cueLabel
                 ? `Playing from ${cueLabel}`
                 : "Click a timestamp in the article to jump"}

@@ -11,7 +11,7 @@ export function ReadTime({ minutes, className }: ReadTimeProps) {
   return (
     <p
       className={cn(
-        "mt-3 font-sans text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground",
+        "mt-3 font-sans text-base font-semibold uppercase tracking-[0.14em] text-muted-foreground",
         className
       )}
     >

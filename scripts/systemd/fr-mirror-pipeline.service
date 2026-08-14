@@ -3,5 +3,5 @@ Description=FR Mirror overnight pipeline (1 new meeting)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/curl -sf -X POST "http://127.0.0.1:3004/pipeline/run?amount=1&queue_mode=Use+Whisper&auto_build=true&journalist=FRJ1&tone=professional&article_type=sequential_news&image_model=gpt-image-1&sync_to_wordpress=true"
+ExecStart=/usr/bin/curl -sf -X POST "http://127.0.0.1:8005/api/pipeline/run?amount=1&queue_mode=Use+Whisper&auto_build=true&journalist=FRJ1&tone=professional&article_type=sequential_news&image_model=gpt-image-1&sync_to_wordpress=false"
 TimeoutStartSec=6h

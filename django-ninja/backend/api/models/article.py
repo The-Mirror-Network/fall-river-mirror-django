@@ -4,6 +4,7 @@ import re
 from django.db import models
 from django.utils.text import slugify
 
+from api.models.category import Category, category_name, get_uncategorized, get_uncategorized_id
 from api.models.reference import ArticleType, Journalist, Tone
 from api.models.transcript import Transcript
 
@@ -19,8 +20,22 @@ def make_article_slug(title: str, article_id: int | None = None) -> str:
 
 
 class Article(models.Model):
-    committee = models.TextField(blank=True, default="")
-    youtube_id = models.TextField(blank=True, default="", db_index=True)
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.SET(get_uncategorized),
+        default=get_uncategorized_id,
+        db_column="category_id",
+        related_name="articles",
+    )
+    youtube = models.ForeignKey(
+        Transcript,
+        to_field="youtube_id",
+        db_column="youtube_id",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     journalist = models.ForeignKey(
         Journalist,
         null=True,
@@ -35,7 +50,7 @@ class Article(models.Model):
         Transcript,
         null=True,
         blank=True,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         db_column="transcript_id",
         related_name="articles",
     )
@@ -67,6 +82,15 @@ class Article(models.Model):
 
     def __str__(self) -> str:
         return self.title or f"Article {self.pk}"
+
+    def save(self, *args, **kwargs):
+        if self.transcript_id:
+            tr = self.transcript
+            if tr and tr.youtube_id:
+                self.youtube_id = tr.youtube_id
+        elif not self.youtube_id:
+            self.youtube_id = None
+        super().save(*args, **kwargs)
 
     def summary_for_api(self, max_len: int = 200) -> str:
         if self.bullet_points and self.bullet_points.strip():
@@ -110,8 +134,8 @@ class Article(models.Model):
     def section_label(self) -> str:
         if self.article_type_id and self.article_type:
             return self.article_type.name.replace("_", " ").title()
-        if self.committee:
-            return self.committee
+        if self.category_id:
+            return category_name(self)
         return "Fall River"
 
     def read_minutes(self) -> int:

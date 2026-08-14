@@ -1,6 +1,8 @@
 # HTTP API architecture
 
-How the Fall River Mirror FastAPI application is structured after the router and service-layer refactor.
+Public HTTP is Django Ninja at `/api/` (host `:8005`). Pipeline handlers live in
+[`django-ninja/backend/app/routers/`](../django-ninja/backend/app/routers/); Django Ninja mounts them from
+[`api/ops/`](../django-ninja/backend/api/ops/).
 
 For the full narrative (diagram, router table, testing notes), see [**Application architecture**](../README.md#application-architecture) in the README.
 
@@ -8,10 +10,10 @@ For the full narrative (diagram, router table, testing notes), see [**Applicatio
 
 | Layer | Location | Role |
 |-------|----------|------|
-| App factory | [`app/main.py`](../app/main.py) | Logging, middleware, DB init, enum sync, journalists, service instances, `app.state`, `include_router` |
-| Dependencies | [`app/dependencies.py`](../app/dependencies.py) | `AppDependencies` — `Depends(AppDependencies)` in routers |
-| Routes | [`app/routers/`](../app/routers/) | Domain `APIRouter` modules |
-| Orchestration | [`app/services/`](../app/services/) | `PipelineService`, `WordPressSyncService`, `ImageService` |
+| App factory | [`app/main.py`](../django-ninja/backend/app/main.py) | Leftover FastAPI wiring |
+| Dependencies | [`app/dependencies.py`](../django-ninja/backend/app/dependencies.py) | `AppDependencies` |
+| Routes | [`app/routers/`](../django-ninja/backend/app/routers/) | Domain handlers (Ninja ops call these) |
+| Orchestration | [`app/services/`](../django-ninja/backend/app/services/) | `PipelineService`, `ImageService` |
 
 ## Routers
 

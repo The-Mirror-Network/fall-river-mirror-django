@@ -3,8 +3,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../../../" && pwd)"
-DB="${PIPELINE_DB:-${REPO_ROOT}/app/data/fr-mirror.db}"
-API_BASE="${PIPELINE_API_BASE_URL:-http://127.0.0.1:3004}"
+DB="${PIPELINE_DB:-${REPO_ROOT}/django-ninja/backend/app/data/fr-mirror.db}"
+API_BASE="${PIPELINE_API_BASE_URL:-http://127.0.0.1:8005/api}"
 TZ="${PIPELINE_TZ:-America/New_York}"
 
 hour_et="$(TZ="$TZ" date +%H)"
@@ -35,7 +35,7 @@ for unit in fr-mirror-pipeline.service fr-mirror-regenerate.service; do
 done
 service_active="${service_active%" "}"
 
-curl_pids="$(pgrep -af 'curl.*127\.0\.0\.1:3004/pipeline' 2>/dev/null || true)"
+curl_pids="$(pgrep -af 'curl.*127\.0\.0\.1:.*/pipeline' 2>/dev/null || true)"
 
 db_holders=""
 if [ -f "$DB" ] && command -v fuser >/dev/null 2>&1; then

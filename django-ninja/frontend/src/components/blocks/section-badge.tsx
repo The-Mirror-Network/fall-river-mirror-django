@@ -4,17 +4,25 @@ import { cn } from "@/lib/utils";
 type SectionBadgeProps = {
   children: React.ReactNode;
   className?: string;
+  href?: string;
 };
 
-export function SectionBadge({ children, className }: SectionBadgeProps) {
+export function SectionBadge({ children, className, href }: SectionBadgeProps) {
+  const classes = cn(
+    "h-auto rounded-none border-brand/40 px-1.5 py-0.5 font-sans text-base font-semibold uppercase tracking-[0.14em] text-brand",
+    className
+  );
+
+  if (href) {
+    return (
+      <Badge variant="outline" className={classes} render={<a href={href} />}>
+        {children}
+      </Badge>
+    );
+  }
+
   return (
-    <Badge
-      variant="outline"
-      className={cn(
-        "h-auto rounded-none border-brand/40 px-1.5 py-0.5 font-sans text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-brand",
-        className
-      )}
-    >
+    <Badge variant="outline" className={classes}>
       {children}
     </Badge>
   );

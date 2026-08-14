@@ -168,7 +168,8 @@ services:
   django-ninja-api:
     profiles: [django-ninja-dev, django-ninja-prod]
     build:
-      context: ./django-ninja/backend
+      context: .
+      dockerfile: django-ninja/backend/Dockerfile
     image: django-ninja-api
     user: 1000:1000
     depends_on:
@@ -178,7 +179,7 @@ services:
       - "${DJANGO_API_PORT:-8005}:8000"
     volumes:
       - ./django-ninja/backend:/app
-      - ./app/data:/sqlite:ro
+      - .:/code:ro
     env_file:
       - .env
     environment:
@@ -186,7 +187,9 @@ services:
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: "*"
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_PUBLIC_URL:-http://localhost:9005}
-      SQLITE_SOURCE_PATH: /sqlite/fr-mirror.db
+      SQLITE_SOURCE_PATH: /app/app/data/fr-mirror.db
+      APP_DB: ${APP_DB:-postgres}
+      CATEGORY_TAXONOMY: ${CATEGORY_TAXONOMY:-fall_river}
     restart: unless-stopped
 
   django-ninja-frontend-dev:
@@ -249,7 +252,8 @@ services:
     restart: unless-stopped
 
   fr-mirror-ai:
-    profiles: [dev, django-ninja-dev, prod]
+    # Leftover FastAPI HTTP. Newspaper + pipeline HTTP is django-ninja-api :8005 /api/.
+    profiles: [dev, prod]
     depends_on:
       typesense:
         condition: service_started
@@ -278,8 +282,8 @@ services:
       - APP_LOG_PATH=${APP_LOG_PATH:-/tmp/fr-mirror-app.log}
       # Set UVICORN_RELOAD=1 in .env for local dev only; prod should leave unset or 0
       - UVICORN_RELOAD=${UVICORN_RELOAD:-0}
-      # postgres = FastAPI pipeline uses django-ninja Postgres; sqlite = legacy file
-      - FR_MIRROR_DB_BACKEND=${FR_MIRROR_DB_BACKEND:-sqlite}
+      # postgres = pipeline writes the newspaper Postgres; sqlite = cutover only
+      - APP_DB=${APP_DB:-${FR_MIRROR_DB_BACKEND:-postgres}}
       - DJANGO_DB_NAME=${DJANGO_DB_NAME:-django_mirror}
       - DJANGO_DB_USER=${DJANGO_DB_USER:-django}
       - DJANGO_DB_PASSWORD=${DJANGO_DB_PASSWORD:-django}
@@ -288,6 +292,8 @@ services:
       - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-dev-only-change-me}
       - DJANGO_DEBUG=${DJANGO_DEBUG:-1}
       - DJANGO_ALLOWED_HOSTS=${DJANGO_ALLOWED_HOSTS:-*}
+      - CATEGORY_TAXONOMY=${CATEGORY_TAXONOMY:-fall_river}
+      - PYTHONPATH=/code/django-ninja/backend
     env_file:
       - .env
       - .env.prod

@@ -1,4 +1,6 @@
 ---
+import { categoryArchiveHref } from "@/lib/archive";
+
 interface Props {
   section: string;
   title: string;
@@ -9,6 +11,7 @@ interface Props {
 }
 
 const { section, title, summary, slug, meetingDate, imageUrl } = Astro.props;
+const sectionHref = categoryArchiveHref(section);
 ---
 
 <article class="group border-b border-neutral-300 pb-8 last:border-b-0">
@@ -24,7 +27,9 @@ const { section, title, summary, slug, meetingDate, imageUrl } = Astro.props;
       </a>
     ) : null
   }
-  <p class="nyt-kicker">{section}</p>
+  <p class="nyt-kicker">
+    {sectionHref ? <a href={sectionHref}>{section}</a> : section}
+  </p>
   <h2 class="nyt-headline-sm mt-1">
     <a
       href={`/articles/${slug}/`}

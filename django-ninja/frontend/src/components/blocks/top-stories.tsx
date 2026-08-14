@@ -1,6 +1,7 @@
 import { ReadTime } from "@/components/blocks/read-time";
 import { Separator } from "@/components/ui/separator";
 import { deskLabel, summaryDek } from "@/lib/format";
+import { categoryArchiveHref } from "@/lib/archive";
 
 export type TopStory = {
   slug: string;
@@ -8,7 +9,7 @@ export type TopStory = {
   summary: string;
   meetingDate: string;
   imageUrl?: string;
-  committee: string;
+  category: string;
   readMinutes: number;
 };
 
@@ -20,8 +21,13 @@ function FeaturedStory({ article }: { article: TopStory }) {
   const dek = summaryDek(article.summary, 180);
   return (
     <article className="border-b border-border pb-5 last:border-b-0 last:pb-0">
-      <p className="mb-2 font-sans text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-brand">
-        {deskLabel(article.committee)}
+      <p className="mb-2 font-sans text-base font-semibold uppercase tracking-[0.14em] text-brand">
+        <a
+          href={categoryArchiveHref(article.category)}
+          className="transition-colors hover:text-foreground"
+        >
+          {deskLabel(article.category)}
+        </a>
       </p>
       <h2 className="nyt-headline font-heading">
         <a
@@ -32,7 +38,7 @@ function FeaturedStory({ article }: { article: TopStory }) {
         </a>
       </h2>
       {article.meetingDate ? (
-        <p className="mt-1.5 font-sans text-[0.7rem] uppercase tracking-wide text-muted-foreground">
+        <p className="mt-1.5 font-sans text-base uppercase tracking-wide text-muted-foreground">
           {article.meetingDate}
         </p>
       ) : null}
@@ -47,8 +53,13 @@ function FeaturedStory({ article }: { article: TopStory }) {
 function SmallStory({ article }: { article: TopStory }) {
   return (
     <article className="flex min-w-0 flex-col">
-      <p className="mb-1 font-sans text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-brand">
-        {deskLabel(article.committee)}
+      <p className="mb-1 font-sans text-base font-semibold uppercase tracking-[0.14em] text-brand">
+        <a
+          href={categoryArchiveHref(article.category)}
+          className="transition-colors hover:text-foreground"
+        >
+          {deskLabel(article.category)}
+        </a>
       </p>
       <h3 className="nyt-headline-sm font-heading">
         <a
@@ -59,7 +70,7 @@ function SmallStory({ article }: { article: TopStory }) {
         </a>
       </h3>
       {article.meetingDate ? (
-        <p className="mt-1 font-sans text-[0.7rem] uppercase tracking-wide text-muted-foreground">
+        <p className="mt-1 font-sans text-base uppercase tracking-wide text-muted-foreground">
           {article.meetingDate}
         </p>
       ) : null}
