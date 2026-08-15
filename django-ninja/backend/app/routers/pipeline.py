@@ -34,14 +34,7 @@ def run_data_pipeline(
     queue_mode: PipelineQueueMode = PipelineQueueMode.USE_WHISPER,
     auto_build: bool = Query(
         default=True,
-        description=(
-            "Top-up behavior for transcript fetch when queue is short. "
-            "When true and the queue holds fewer caption-eligible videos than "
-            "`amount`, the pipeline auto-builds missing queue items up to `amount` "
-            "before fetching transcripts. When false, only already-queued items "
-            "are fetched. Under Skip Whisper, the initial queue build is still "
-            "skipped, but auto_build may top up caption-eligible items during fetch."
-        ),
+        description="Unused; retained for API compatibility.",
     ),
     journalist: Journalist = Journalist.FR_J1,
     tone: Tone = Tone.PROFESSIONAL,
@@ -79,11 +72,15 @@ def run_data_pipeline(
     sync_to_wordpress: bool = False,
     deps: AppDependencies = Depends(AppDependencies),
 ) -> Dict[str, Any]:
-    """Run the full data pipeline end-to-end.
+    """Run the full data pipeline end-to-end for **new** channel uploads only.
 
-    Stages (in order): build queue (or skip) → fetch transcripts → extract
-    anchors → write articles → bullet points → cover images → optional
-    WordPress sync.
+    Scrapes the YouTube channel (newest first), fetches transcripts for uploads
+    not yet in the database, then extract anchors → write articles → bullet points
+    → cover images → optional WordPress sync.
+
+    If every channel upload is already transcribed, the run stops immediately
+    with ``"No new articles were found"`` (logged to ``logs/pipeline-debug.log``).
+    Transcript orphans and article backfill are handled by other endpoints.
 
     Parameters
     ----------
@@ -92,18 +89,11 @@ def run_data_pipeline(
     - **channel_url**: YouTube channel to source new videos from. Falls back
       to the ``DEFAULT_YOUTUBE_CHANNEL_URL`` env var when omitted.
     - **queue_mode**:
-      - ``Use Whisper`` *(default)* — build the queue from the channel, then fetch
-        transcripts; use Whisper for videos that lack native captions.
-      - ``Skip Whisper`` — do **not** build the queue from the
-        channel, and only process videos that already have captions
-        (Whisper-needed items are excluded for this run).
-    - **auto_build**: Top-up safety net for the transcript-fetch stage. When
-      ``True`` and the queue holds fewer caption-eligible videos than
-      ``amount``, the pipeline scrapes ``channel_url`` to add the shortfall
-      before fetching (newly queued items still respect caption availability).
-      When ``False``, only videos already in the queue are processed. Under
-      ``Skip Whisper``, the initial queue build is still skipped, but
-      ``auto_build`` may still top up caption-eligible items during fetch.
+      - ``Use Whisper`` *(default)* — fetch transcripts with Whisper fallback when
+        captions are unavailable.
+      - ``Skip Whisper`` — only process new uploads that have native YouTube
+        captions (Whisper-needed items are skipped for this run).
+    - **auto_build**: Unused; retained for API compatibility.
     - **extractor / extractor_text_model**: Extractor persona and optional
       unified text model override used for anchor extraction. The extractor
       stage only accepts Gemini-backed model values.
@@ -184,7 +174,7 @@ def run_data_pipeline(
             ),
             "image_model": resolved_image_model.value,
         },
-        "queue_build": None,
+        "queue_build": {"skipped": True, "message": "Not used by pipeline/run"},
         "transcript_fetch": None,
         "anchor_extract": None,
         "article_write": None,
@@ -249,38 +239,6 @@ def run_data_pipeline(
 
     # WordPress IDs are used only at sync time (update/upsert), not to skip channel work.
     try:
-        skip_queue_build = queue_mode == PipelineQueueMode.SKIP_WHISPER
-        if skip_queue_build:
-            profiler.begin_stage("queue_build")
-            aggregated["queue_build"] = {
-                "skipped": True,
-                "message": "Queue build skipped (Skip Whisper mode)",
-            }
-            profiler.end_stage(
-                "queue_build",
-                log_step_outcome("queue_build", aggregated["queue_build"]),
-            )
-        else:
-            profiler.mark_ready()
-            profiler.begin_stage("queue_build")
-            try:
-                aggregated["queue_build"] = pipeline.run_build_queue(
-                    channel_url, amount, skip_youtube_ids_on_wp=set()
-                )
-                profiler.end_stage(
-                    "queue_build",
-                    log_step_outcome("queue_build", aggregated["queue_build"]),
-                )
-            except Exception as e:
-                aggregated["success"] = False
-                aggregated["queue_build"] = {"error": str(e)}
-                logger.error(f"Pipeline queue build failed: {e}")
-                profiler.end_stage(
-                    "queue_build",
-                    log_step_outcome("queue_build", aggregated["queue_build"]),
-                )
-                return aggregated
-
         include_whisper_items = queue_mode == PipelineQueueMode.USE_WHISPER
         profiler.mark_ready()
         profiler.begin_stage("transcript_fetch")
@@ -464,7 +422,9 @@ def run_data_pipeline(
                     }
                     profiler.end_stage(
                         "wordpress_sync",
-                        log_step_outcome("wordpress_sync", aggregated["wordpress_sync"]),
+                        log_step_outcome(
+                            "wordpress_sync", aggregated["wordpress_sync"]
+                        ),
                     )
                 except Exception as e:
                     aggregated["success"] = False
@@ -479,7 +439,9 @@ def run_data_pipeline(
                     logger.error("Pipeline WordPress sync failed: %s", e, exc_info=True)
                     profiler.end_stage(
                         "wordpress_sync",
-                        log_step_outcome("wordpress_sync", aggregated["wordpress_sync"]),
+                        log_step_outcome(
+                            "wordpress_sync", aggregated["wordpress_sync"]
+                        ),
                     )
             else:
                 aggregated["wordpress_sync"] = {
@@ -686,7 +648,9 @@ def regenerate_articles_from_anchors(
                         if not image_result.get("success"):
                             item["wordpress"] = {
                                 "success": False,
-                                "error": image_result.get("error", "Image generation failed"),
+                                "error": image_result.get(
+                                    "error", "Image generation failed"
+                                ),
                             }
                             wordpress_failed += 1
                             results.append(item)

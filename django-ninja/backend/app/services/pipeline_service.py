@@ -796,6 +796,27 @@ class PipelineService:
                         "error": str(e),
                     }
                 )
+                if self._is_proxy_auth_error(e):
+                    message = (
+                        "Aborting transcript fetch: proxy authentication failed (HTTP 407). "
+                        "Fix WEBSHARE_RESIDENTIAL_PROXY_* credentials and retry."
+                    )
+                    logger.error(
+                        "Proxy auth failure on youtube_id=%s — stopping queue walk: %s",
+                        youtube_id,
+                        e,
+                    )
+                    _append_pipeline_debug(message)
+                    return {
+                        "success": False,
+                        "message": message,
+                        "transcripts_fetched": transcripts_fetched,
+                        "transcripts_failed": transcripts_failed,
+                        "skipped_whisper": skipped_whisper,
+                        "results": results,
+                        "error": message,
+                        "error_code": "PROXY_AUTH_FAILED",
+                    }
                 # Mark as transcript_available=0 so SKIP_WHISPER mode ignores it next run.
                 # It stays in the queue and will be retried when USE_WHISPER mode is active.
                 cursor.execute(
@@ -879,6 +900,21 @@ class PipelineService:
         )
         return any(marker in msg for marker in markers)
 
+    @staticmethod
+    def _is_proxy_auth_error(exc: Exception) -> bool:
+        """True when Whisper/yt-dlp failed because the proxy rejected authentication (HTTP 407).
+
+        These failures are infrastructure-wide, not per-video — continuing the channel
+        walk would burn minutes and block the API without recovering.
+        """
+        msg = str(exc).lower()
+        markers = (
+            "407",
+            "proxy authentication required",
+            "tunnel connection failed: 407",
+        )
+        return any(marker in msg for marker in markers)
+
     def _transcript_exists(self, youtube_id: str) -> bool:
         db = self._database
         if not db:
@@ -889,37 +925,22 @@ class PipelineService:
         )
         return db.cursor.fetchone() is not None
 
-    def _transcript_needs_article(self, youtube_id: str) -> bool:
-        db = self._database
-        if not db:
-            return False
-        db.cursor.execute(
-            """
-            SELECT 1
-            FROM transcripts t
-            WHERE t.youtube_id = ?
-              AND NOT EXISTS (
-                SELECT 1 FROM articles a WHERE a.transcript_id = t.id
-              )
-            LIMIT 1
-            """,
-            (youtube_id,),
-        )
-        return db.cursor.fetchone() is not None
-
     def run_channel_first_prepare(
         self,
         amount: int,
         channel_url: Optional[str] = None,
         include_whisper_items: bool = True,
     ) -> Dict[str, Any]:
-        """Select pipeline targets by walking the channel newest-first.
+        """Walk the YouTube channel newest-first and fetch transcripts for new uploads.
 
-        Priority 1: transcript in DB, no article yet — reuse transcript (no re-fetch).
-        Priority 2: no transcript — fetch from YouTube, then continue the pipeline.
+        Only uploads that are **not yet in the transcripts table** are candidates.
+        Everything already transcribed is ignored (orphan backfill uses a separate
+        endpoint). Fetches up to ``amount`` new transcripts, then downstream stages
+        extract anchors and write articles.
 
-        WordPress presence is not used as a skip gate. Unplayable/upcoming-live
-        videos are skipped and removed from ``video_queue`` when present.
+        When every channel upload is already transcribed, returns
+        ``no_new_articles=True``, ``success=True``, and message
+        ``"No new articles were found"`` (also written to ``logs/pipeline-debug.log``).
         """
         db = self._database
         transcript_mgr = self._transcript_manager
@@ -979,147 +1000,154 @@ class PipelineService:
             include_whisper_items,
         )
 
-        for yid in channel_ids:
-            yid = (yid or "").strip()
-            if not yid:
-                continue
-            if self._transcript_needs_article(yid):
-                targets.append(yid)
-                transcripts_reused += 1
-                results.append({
-                    "youtube_id": yid,
-                    "status": "reused_transcript",
-                    "priority": 1,
-                    "message": "Transcript exists; finishing article pipeline",
-                })
-                logger.info(
-                    "Channel-first P1: youtube_id=%s transcript without article",
-                    yid,
-                )
-                if len(targets) >= amount:
-                    break
-
-        if len(targets) < amount:
-            with VideoQueueManager(db) as queue_manager:
-                for yid in channel_ids:
-                    yid = (yid or "").strip()
-                    if not yid or yid in targets:
-                        continue
-                    if self._transcript_exists(yid):
-                        continue
-                    if not include_whisper_items and not queue_manager._check_captions(yid):
+        with VideoQueueManager(db) as queue_manager:
+            for yid in channel_ids:
+                yid = (yid or "").strip()
+                if not yid or self._transcript_exists(yid):
+                    continue
+                if not include_whisper_items and not queue_manager._check_captions(yid):
+                    skipped_whisper += 1
+                    results.append({
+                        "youtube_id": yid,
+                        "status": "skipped_requires_whisper",
+                        "message": "No captions; Whisper disabled for this run",
+                    })
+                    logger.info(
+                        "Channel-first: skipping %s (captions unavailable, Skip Whisper)",
+                        yid,
+                    )
+                    continue
+                try:
+                    _fetch_perf = time.perf_counter()
+                    transcript_result = transcript_mgr.get_transcript(
+                        yid, allow_whisper_fallback=include_whisper_items
+                    )
+                    if isinstance(transcript_result, JSONResponse):
+                        error_content = json.loads(transcript_result.body.decode())
+                        raise Exception(
+                            error_content.get(
+                                "error", "Unknown error during transcript fetch"
+                            )
+                        )
+                    transcripts_fetched += 1
+                    from_cache = transcript_result.get("source") == "database_cache"
+                    run_logging.record_stage(
+                        yid,
+                        "transcript_fetch",
+                        "Transcript fetch (Whisper/captions)",
+                        time.perf_counter() - _fetch_perf,
+                        extra={
+                            "source": transcript_result.get("source"),
+                            "from_cache": from_cache,
+                        },
+                    )
+                    targets.append(yid)
+                    results.append({
+                        "youtube_id": yid,
+                        "status": "success",
+                        "source": transcript_result.get("source"),
+                        "from_cache": from_cache,
+                        "saved_to_db": True,
+                    })
+                    logger.info(
+                        "Channel-first: fetched youtube_id=%s source=%s",
+                        yid,
+                        transcript_result.get("source"),
+                    )
+                    cursor.execute(
+                        "DELETE FROM video_queue WHERE youtube_id = ?", (yid,)
+                    )
+                    db.conn.commit()
+                    if len(targets) >= amount:
+                        break
+                except Exception as e:
+                    if not include_whisper_items and self._is_whisper_required_error(e):
                         skipped_whisper += 1
                         results.append({
                             "youtube_id": yid,
                             "status": "skipped_requires_whisper",
-                            "priority": 2,
-                            "message": "No captions; Whisper disabled for this run",
+                            "error": str(e),
                         })
-                        logger.info(
-                            "Channel-first P2: skipping %s (captions unavailable, Skip Whisper)",
-                            yid,
-                        )
                         continue
-                    try:
-                        _fetch_perf = time.perf_counter()
-                        transcript_result = transcript_mgr.get_transcript(
-                            yid, allow_whisper_fallback=include_whisper_items
+                    transcripts_failed += 1
+                    results.append({
+                        "youtube_id": yid,
+                        "status": "failed",
+                        "error": str(e),
+                    })
+                    if self._is_proxy_auth_error(e):
+                        message = (
+                            "Aborting channel walk: proxy authentication failed (HTTP 407). "
+                            "Fix WEBSHARE_RESIDENTIAL_PROXY_* credentials and retry."
                         )
-                        if isinstance(transcript_result, JSONResponse):
-                            error_content = json.loads(transcript_result.body.decode())
-                            raise Exception(
-                                error_content.get(
-                                    "error", "Unknown error during transcript fetch"
-                                )
-                            )
-                        transcripts_fetched += 1
-                        from_cache = transcript_result.get("source") == "database_cache"
-                        run_logging.record_stage(
+                        logger.error(
+                            "Channel-first: proxy auth failure on youtube_id=%s — stopping: %s",
                             yid,
-                            "transcript_fetch",
-                            "Transcript fetch (Whisper/captions)",
-                            time.perf_counter() - _fetch_perf,
-                            extra={
-                                "source": transcript_result.get("source"),
-                                "from_cache": from_cache,
-                            },
+                            e,
                         )
-                        targets.append(yid)
-                        results.append({
-                            "youtube_id": yid,
-                            "status": "success",
-                            "priority": 2,
-                            "source": transcript_result.get("source"),
-                            "from_cache": from_cache,
-                            "saved_to_db": True,
-                        })
-                        logger.info(
-                            "Channel-first P2: fetched youtube_id=%s source=%s",
-                            yid,
-                            transcript_result.get("source"),
-                        )
+                        _append_pipeline_debug(message)
+                        return {
+                            "success": False,
+                            "message": message,
+                            "target_youtube_ids": targets,
+                            "transcripts_fetched": transcripts_fetched,
+                            "transcripts_reused": transcripts_reused,
+                            "transcripts_failed": transcripts_failed,
+                            "skipped_whisper": skipped_whisper,
+                            "results": results,
+                            "error": message,
+                            "error_code": "PROXY_AUTH_FAILED",
+                        }
+                    if self._is_unplayable_video_error(e):
                         cursor.execute(
                             "DELETE FROM video_queue WHERE youtube_id = ?", (yid,)
                         )
                         db.conn.commit()
-                        if len(targets) >= amount:
-                            break
-                    except Exception as e:
-                        if not include_whisper_items and self._is_whisper_required_error(e):
-                            skipped_whisper += 1
-                            results.append({
-                                "youtube_id": yid,
-                                "status": "skipped_requires_whisper",
-                                "priority": 2,
-                                "error": str(e),
-                            })
-                            continue
-                        transcripts_failed += 1
-                        results.append({
-                            "youtube_id": yid,
-                            "status": "failed",
-                            "priority": 2,
-                            "error": str(e),
-                        })
-                        if self._is_unplayable_video_error(e):
-                            cursor.execute(
-                                "DELETE FROM video_queue WHERE youtube_id = ?", (yid,)
-                            )
-                            db.conn.commit()
-                            logger.info(
-                                "Channel-first P2: removed unplayable %s from queue",
-                                yid,
-                            )
-                        logger.warning(
-                            "Channel-first P2: fetch failed youtube_id=%s: %s",
+                        logger.info(
+                            "Channel-first: removed unplayable %s from queue",
                             yid,
-                            e,
                         )
-                    time.sleep(RATE_LIMIT_MS / 1000.0)
+                    logger.warning(
+                        "Channel-first: fetch failed youtube_id=%s: %s",
+                        yid,
+                        e,
+                    )
+                time.sleep(RATE_LIMIT_MS / 1000.0)
 
         if not targets:
-            message = (
-                "No pipeline targets: no transcripts without articles and no fetchable "
-                "uploads on the channel"
-            )
-            if skipped_whisper:
-                message += f"; skipped {skipped_whisper} caption-only candidate(s)"
-            if transcripts_failed:
-                message += f"; {transcripts_failed} fetch attempt(s) failed"
+            if transcripts_failed > 0:
+                message = (
+                    f"All {transcripts_failed} transcript fetch attempt(s) failed; "
+                    "no new uploads processed"
+                )
+                _append_pipeline_debug(message)
+                return {
+                    "success": False,
+                    "message": message,
+                    "target_youtube_ids": [],
+                    "transcripts_fetched": 0,
+                    "transcripts_reused": 0,
+                    "transcripts_failed": transcripts_failed,
+                    "skipped_whisper": skipped_whisper,
+                    "results": results,
+                }
+            message = "No new articles were found"
+            logger.info(message)
+            _append_pipeline_debug(message)
             return {
-                "success": False,
+                "success": True,
+                "no_new_articles": True,
                 "message": message,
                 "target_youtube_ids": [],
-                "transcripts_fetched": transcripts_fetched,
-                "transcripts_reused": transcripts_reused,
-                "transcripts_failed": transcripts_failed,
+                "transcripts_fetched": 0,
+                "transcripts_reused": 0,
+                "transcripts_failed": 0,
                 "skipped_whisper": skipped_whisper,
                 "results": results,
             }
 
         message = (
-            f"Selected {len(targets)} target(s): {transcripts_reused} reused transcript(s), "
-            f"{transcripts_fetched} newly fetched"
+            f"Selected {len(targets)} new upload(s); fetched {transcripts_fetched} transcript(s)"
         )
         if transcripts_failed:
             message += f"; {transcripts_failed} fetch attempt(s) failed"
