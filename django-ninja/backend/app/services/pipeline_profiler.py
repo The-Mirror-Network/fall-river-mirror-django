@@ -7,7 +7,7 @@ A small, stateful helper that times a single ``POST /pipeline/run`` invocation:
 - **Total run duration** — request received until the run finishes.
 
 On :meth:`PipelineProfiler.finish` the profiler appends one JSONL row per run
-to a log file (mirroring the WordPress ``frm-hook-profiler`` pattern) and
+to a log file and
 returns a summary dict for inclusion in the pipeline's JSON response. The file
 write is best-effort: permission/IO errors are swallowed so profiling never
 breaks a pipeline run, but the timing summary is always returned.

@@ -3,5 +3,5 @@ Description=FR Mirror daytime regenerate (1 transcript without anchors)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/curl -sf -X POST "http://127.0.0.1:8005/api/pipeline/regenerate/1?journalist=FRJ1&tone=professional&article_type=sequential_news&image_model=gpt-image-1&sync_to_wordpress=false"
+ExecStart=/usr/bin/curl -sf -X POST "http://127.0.0.1:8005/api/pipeline/regenerate/1?journalist=FRJ1&tone=professional&article_type=sequential_news"
 TimeoutStartSec=6h

@@ -1,7 +1,7 @@
 from ninja import Router
 
 from app.data.enum_classes import TextLLMProvider
-from api.ops.bridge import call_handler, wordpress_gone
+from api.ops.bridge import call_handler
 
 router = Router(tags=["editor"])
 
@@ -19,13 +19,3 @@ def editor_fact_check(
         youtube_id=youtube_id,
         provider=provider,
     )
-
-
-@router.post("/editor/article/by-youtube/{youtube_id}/swap-to-wordpress")
-def editor_swap_wp(request, youtube_id: str):
-    wordpress_gone()
-
-
-@router.post("/editor/article/by-youtube/{youtube_id}/sync-body-to-wordpress")
-def editor_sync_wp(request, youtube_id: str):
-    wordpress_gone()

@@ -27,7 +27,6 @@ from app.routers import (
     images,
     queue,
     pipeline,
-    wordpress,
     journalist,
     crawler,
     editor,
@@ -76,21 +75,6 @@ DOCS_PROTECTED_PATHS = ("/docs", "/redoc", "/openapi.json")
 DOCS_COOKIE_NAME = "docs_secret"
 
 
-class RequestLogMiddleware(BaseHTTPMiddleware):
-    """Log incoming requests to /wordpress/repair-article-featured-image so we can confirm the request hits this app."""
-
-    async def dispatch(self, request: Request, call_next):
-        path = (request.scope.get("path") or "").split("?")[0]
-        if (
-            path.endswith("/wordpress/repair-article-featured-image")
-            and request.scope.get("method") == "POST"
-        ):
-            logger.info(
-                "REQUEST RECEIVED: POST /wordpress/repair-article-featured-image"
-            )
-        return await call_next(request)
-
-
 class DocsProtectionMiddleware(BaseHTTPMiddleware):
     """When DOCS_SECRET is set, require secret (query or cookie) for docs and openapi."""
 
@@ -124,7 +108,6 @@ class DocsProtectionMiddleware(BaseHTTPMiddleware):
         return response
 
 
-app.add_middleware(RequestLogMiddleware)
 app.add_middleware(DocsProtectionMiddleware)
 
 logger.info("FastAPI app initialized!")
@@ -133,7 +116,6 @@ transcript_manager = _rt.transcript_manager
 article_generator = _rt.article_generator
 articles_db = _rt.articles_db
 image_service = _rt.image_service
-wordpress_sync_service = _rt.wordpress_sync_service
 anchor_manager = _rt.anchor_manager
 gemma_extractor = _rt.gemma_extractor
 pipeline_service = _rt.pipeline_service
@@ -173,7 +155,6 @@ app.state.article_generator = article_generator
 app.state.journalist_manager = journalist_manager
 app.state.articles_db = articles_db
 app.state.image_service = image_service
-app.state.wordpress_sync_service = wordpress_sync_service
 app.state.anchor_manager = anchor_manager
 app.state.gemma_extractor = gemma_extractor
 app.state.pipeline_service = pipeline_service
@@ -194,7 +175,6 @@ app.include_router(articles.router)
 app.include_router(images.router)
 app.include_router(queue.router)
 app.include_router(pipeline.router)
-app.include_router(wordpress.router)
 app.include_router(journalist.router)
 app.include_router(crawler.router)
 app.include_router(editor.router)

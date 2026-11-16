@@ -199,7 +199,6 @@ _STAGE_ORDER = (
     "article_writing",
     "bullet_points",
     "image_generation",
-    "wordpress_sync",
 )
 
 
@@ -288,7 +287,7 @@ def record_stage(
     """Create or replace a single-shot pipeline stage in metrics.json.
 
     Used for stages that are one timed unit per video (transcript fetch,
-    article body, bullet points, image generation, WordPress sync). Re-running
+    article body, bullet points, image generation). Re-running
     a stage replaces its prior entry.
     """
     def mutate(data: Dict[str, Any]) -> None:

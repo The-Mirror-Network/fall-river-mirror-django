@@ -10,17 +10,10 @@ For **`fr-mirror-ai`** and **`caddy`**, Compose loads **`.env`** then **`.env.pr
 
 ## Docker Compose (ports and database)
 
-Used by `docker-compose.yml` for the dev WordPress stack, phpMyAdmin, and API port mapping.
+Used by `docker-compose.yml` for API and Caddy port mapping.
 
 ```bash
-WEB_PORT=9004
-PHP_MYADMIN_PORT=9094
 API_PORT=3004
-
-MYSQL_ROOT_PASSWORD=your_mysql_root_password
-DB_NAME=your_database_name
-DB_USER=your_database_user
-DB_PASSWORD=your_database_password
 ```
 
 The compose file defines the Docker network as **`fr-mirror-bridge`**; a `network=...` line in older samples is not used by this compose file.
@@ -36,35 +29,6 @@ UVICORN_RELOAD=1
 ```
 
 Logs are written to **`/tmp/fr-mirror-app.log`** inside the container (override with `APP_LOG_PATH`) so file logging does not trigger reload loops under `/code`.
-
----
-
-## WordPress and JWT
-
-**WordPress container (`JWT_AUTH_SECRET_KEY`)** — signing key for the JWT Auth plugin (must match `wp-config.php` / plugin expectations).
-
-```bash
-JWT_AUTH_SECRET_KEY=your_jwt_secret_key_here
-```
-
-**FastAPI → WordPress REST (`wordpress_sync_service`)** — base URL and JWT used when the API calls WordPress.
-
-```bash
-WORDPRESS_BASE_URL=https://yoursite.com
-WORDPRESS_JWT_TOKEN=your_wordpress_jwt_token_here
-WORDPRESS_JWT_USER=your_wordpress_jwt_user
-WORDPRESS_JWT_PASSWORD=your_wordpress_jwt_password
-```
-
-Optional path overrides (defaults exist in code): `WORDPRESS_API_PATH_CREATE_ARTICLE`, `WORDPRESS_API_PATH_UPDATE_ARTICLE`, `WORDPRESS_API_PATH_ARTICLE_YOUTUBE_IDS`.
-
-For local dev with the compose WordPress service, `WORDPRESS_BASE_URL` is often `http://wordpress:80` or `http://localhost:${WEB_PORT}` from the host.
-
-**GCP offload (WordPress)** — path to the service account JSON referenced from `wp-config.php`:
-
-```bash
-GCP_KEY_FILE_PATH=/code/your-gcp-key-file.json
-```
 
 ---
 
@@ -186,7 +150,7 @@ docker compose --profile dev exec fr-mirror-ai python -m yt_dlp --version
 ## Minimal first-time `.env` checklist
 
 1. Copy `.env.sample` → `.env` and remove duplicate keys.
-2. Set `YOUTUBE_API_KEY`, `DEFAULT_YOUTUBE_CHANNEL_URL`, and any keys you need for Grok (`XAI_API_KEY`), Whisper fallback (`OPENAI_API_KEY`), and WordPress sync (`WORDPRESS_BASE_URL`, `WORDPRESS_JWT_*`).
+2. Set `YOUTUBE_API_KEY`, `DEFAULT_YOUTUBE_CHANNEL_URL`, and any keys you need for Grok (`XAI_API_KEY`) and Whisper fallback (`OPENAI_API_KEY`).
 3. For Docker AI + Typesense: set `DATABASE_URL`, `TYPESENSE_API_KEY`, and (prod) `TYPESENSE_SEARCH_HOST`.
 
 ---

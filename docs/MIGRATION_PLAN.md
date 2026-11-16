@@ -34,7 +34,7 @@ Schema source of truth: `create_database.py` (not raw `inspectdb` alone).
 
 - Models: `Journalist`, `Tone`, `ArticleType`, `Committee`
 - Migrations: `0002`–`0005`, `0006_article_tone_and_type_fks`
-- `Committee` seeded from WordPress taxonomy ([`api/data/committees.py`](../django-ninja/backend/api/data/committees.py)) — **not** SQLite's legacy `committees` table
+- `Committee` seeded from the legacy site taxonomy ([`api/data/committees.py`](../django-ninja/backend/api/data/committees.py)) — **not** SQLite's legacy `committees` table
 - ~2 journalists, 12 tones, 9 article types, 89 committees
 
 **Article FKs (Postgres pointers):**

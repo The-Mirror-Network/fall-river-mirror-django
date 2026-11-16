@@ -112,54 +112,6 @@ def cleanup_video_queue(
         )
 
 
-@router.get("/queue/compare-wordpress")
-def compare_queue_to_wordpress(
-    deps: AppDependencies = Depends(AppDependencies),
-) -> Dict[str, Any]:
-    """
-    Compare video_queue to WordPress: return queue youtube_ids, WordPress article youtube_ids,
-    and which are in both / only in queue / only on WordPress.
-    """
-    if not deps.database:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database not available",
-        )
-    wp_svc = deps.wordpress_sync_service
-    if not wp_svc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="WordPress sync service not available",
-        )
-    cursor = deps.database.cursor
-    cursor.execute(
-        "SELECT youtube_id, transcript_available FROM video_queue WHERE youtube_id IS NOT NULL ORDER BY youtube_id"
-    )
-    rows = cursor.fetchall()
-    queue_items: List[Dict[str, Any]] = [
-        {"youtube_id": row[0], "transcript_available": bool(row[1]) if len(row) > 1 else True}
-        for row in rows
-    ]
-    queue_ids = {row[0] for row in rows if row[0]}
-    wp_ids = wp_svc.get_article_youtube_ids()
-    in_both = queue_ids & wp_ids
-    in_queue_only = queue_ids - wp_ids
-    on_wp_only = wp_ids - queue_ids
-    return {
-        "queue_count": len(queue_ids),
-        "wordpress_count": len(wp_ids),
-        "in_both_count": len(in_both),
-        "in_queue_only_count": len(in_queue_only),
-        "on_wp_only_count": len(on_wp_only),
-        "queue_youtube_ids": sorted(queue_ids),
-        "wordpress_youtube_ids": sorted(wp_ids),
-        "in_both": sorted(in_both),
-        "in_queue_only": sorted(in_queue_only),
-        "on_wp_only": sorted(on_wp_only),
-        "queue_items": queue_items,
-    }
-
-
 @router.get("/queue/stats")
 def get_queue_stats(
     deps: AppDependencies = Depends(AppDependencies),

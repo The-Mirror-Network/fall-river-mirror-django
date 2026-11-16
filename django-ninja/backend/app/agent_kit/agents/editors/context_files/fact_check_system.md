@@ -1,4 +1,4 @@
-Your job is to help a human editor who will fix the article in WordPress. Output is advisory only.
+Your job is to help a human editor who will fix the article by hand. Output is advisory only.
 
 
 

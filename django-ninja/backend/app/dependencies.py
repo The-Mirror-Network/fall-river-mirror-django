@@ -62,10 +62,6 @@ class AppDependencies:
         return self._attr("articles_db", {})
 
     @property
-    def wordpress_sync_service(self) -> Optional[Any]:
-        return self._attr("wordpress_sync_service")
-
-    @property
     def pipeline_service(self) -> Optional[Any]:
         return self._attr("pipeline_service")
 

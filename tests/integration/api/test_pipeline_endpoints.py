@@ -17,7 +17,7 @@ class StubPipelineService:
         self.write_call = None
         self.image_call = None
 
-    def run_build_queue(self, channel_url, amount, skip_youtube_ids_on_wp=None):
+    def run_build_queue(self, channel_url, amount):
         return {"success": True, "message": "ok", "results": {"newly_queued": 0}}
 
     def run_channel_first_prepare(
@@ -46,7 +46,6 @@ class StubPipelineService:
         amount,
         auto_build,
         channel_url=None,
-        skip_youtube_ids_on_wp=None,
         include_whisper_items=True,
     ):
         return {
@@ -127,7 +126,6 @@ def _build_test_client(pipeline_service: StubPipelineService) -> TestClient:
             article_generator=None,
             journalist_manager=None,
             articles_db={},
-            wordpress_sync_service=None,
             pipeline_service=pipeline_service,
             image_service=None,
         )
@@ -149,7 +147,6 @@ def test_pipeline_run_routes_explicit_models() -> None:
             params={
                 "amount": 1,
                 "queue_mode": "Skip Whisper",
-                "sync_to_wordpress": False,
                 "journalist_text_model": TextModel.CLAUDE_HAIKU_4_5.value,
                 "image_model": ImageModel.GROK.value,
                 "extractor_text_model": TextModel.GEMINI_2_5_FLASH.value,
@@ -179,7 +176,6 @@ def test_pipeline_run_uses_default_models_and_queue_mode() -> None:
             "/pipeline/run",
             params={
                 "amount": 1,
-                "sync_to_wordpress": False,
             },
         )
     _clear_dependency_overrides()

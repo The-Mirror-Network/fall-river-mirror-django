@@ -2,7 +2,6 @@
 
 import logging
 import os
-import time
 import uuid
 from typing import Any, Dict, Optional
 
@@ -21,7 +20,6 @@ from app.data.enum_classes import (
     resolve_gemini_text_model,
 )
 from app.services.pipeline_profiler import PipelineProfiler
-from app.agent_kit.utility_classes import run_logging
 
 router = APIRouter(tags=["pipeline"])
 logger = logging.getLogger(__name__)
@@ -69,14 +67,13 @@ def run_data_pipeline(
             "snippet before calling the image model."
         ),
     ),
-    sync_to_wordpress: bool = False,
     deps: AppDependencies = Depends(AppDependencies),
 ) -> Dict[str, Any]:
     """Run the full data pipeline end-to-end for **new** channel uploads only.
 
     Scrapes the YouTube channel (newest first), fetches transcripts for uploads
     not yet in the database, then extract anchors → write articles → bullet points
-    → cover images → optional WordPress sync.
+    → cover images.
 
     If every channel upload is already transcribed, the run stops immediately
     with ``"No new articles were found"`` (logged to ``logs/pipeline-debug.log``).
@@ -104,14 +101,11 @@ def run_data_pipeline(
     - **image_model**: Image-generation model used for the cover-art stage.
     - **snippet_text_model**: Optional text model for artist snippet
       condensation before image prompting.
-    - **sync_to_wordpress**: When ``True``, push newly imaged articles to
-      WordPress after generation; when ``False``, skip the sync step.
     """
     logger.info(
-        "Pipeline run started: amount=%s queue_mode=%s sync_to_wordpress=%s",
+        "Pipeline run started: amount=%s queue_mode=%s",
         amount,
         queue_mode.value,
-        sync_to_wordpress,
     )
     if not deps.database:
         raise HTTPException(
@@ -148,7 +142,6 @@ def run_data_pipeline(
         params={
             "amount": amount,
             "queue_mode": queue_mode.value,
-            "sync_to_wordpress": sync_to_wordpress,
         },
     )
     profiler.mark_received()
@@ -180,7 +173,6 @@ def run_data_pipeline(
         "article_write": None,
         "bullet_points": None,
         "image_generate": None,
-        "wordpress_sync": None,
         "profiler": None,
     }
 
@@ -237,7 +229,6 @@ def run_data_pipeline(
         )
         return status
 
-    # WordPress IDs are used only at sync time (update/upsert), not to skip channel work.
     try:
         include_whisper_items = queue_mode == PipelineQueueMode.USE_WHISPER
         profiler.mark_ready()
@@ -362,120 +353,17 @@ def run_data_pipeline(
             )
             return aggregated
 
-        profiler.begin_stage("wordpress_sync")
-        if sync_to_wordpress and deps.database:
-            wp_svc = deps.wordpress_sync_service
-            if wp_svc:
-                synced = 0
-                updated = 0
-                created = 0
-                failed = 0
-                errors = []
-                try:
-                    if not pipeline_targets:
-                        logger.info(
-                            "Pipeline WordPress sync skipped: no pipeline targets"
-                        )
-                    for youtube_id in pipeline_targets:
-                        yid = (youtube_id or "").strip()
-                        if not yid:
-                            continue
-                        try:
-                            _wp_perf = time.perf_counter()
-                            result = wp_svc.sync_regenerated_article_to_wordpress(yid)
-                            run_logging.record_stage(
-                                yid,
-                                "wordpress_sync",
-                                "WordPress publish",
-                                time.perf_counter() - _wp_perf,
-                            )
-                            if result.get("success"):
-                                synced += 1
-                                if result.get("created"):
-                                    created += 1
-                                else:
-                                    updated += 1
-                            else:
-                                failed += 1
-                                err_msg = result.get("error", "Unknown error")
-                                errors.append({"youtube_id": yid, "error": err_msg})
-                                logger.warning(
-                                    "Pipeline WordPress sync failed for youtube_id=%s: %s",
-                                    yid,
-                                    err_msg,
-                                )
-                        except Exception as e:
-                            failed += 1
-                            errors.append({"youtube_id": yid, "error": str(e)})
-                            logger.error(
-                                "Pipeline WordPress sync raised for youtube_id=%s: %s",
-                                yid,
-                                e,
-                                exc_info=True,
-                            )
-                    aggregated["wordpress_sync"] = {
-                        "synced": synced,
-                        "updated": updated,
-                        "created": created,
-                        "failed": failed,
-                        "errors": errors,
-                    }
-                    profiler.end_stage(
-                        "wordpress_sync",
-                        log_step_outcome(
-                            "wordpress_sync", aggregated["wordpress_sync"]
-                        ),
-                    )
-                except Exception as e:
-                    aggregated["success"] = False
-                    aggregated["wordpress_sync"] = {
-                        "error": str(e),
-                        "synced": synced,
-                        "updated": updated,
-                        "created": created,
-                        "failed": failed,
-                        "errors": errors,
-                    }
-                    logger.error("Pipeline WordPress sync failed: %s", e, exc_info=True)
-                    profiler.end_stage(
-                        "wordpress_sync",
-                        log_step_outcome(
-                            "wordpress_sync", aggregated["wordpress_sync"]
-                        ),
-                    )
-            else:
-                aggregated["wordpress_sync"] = {
-                    "skipped": True,
-                    "message": "WordPress sync skipped (sync service unavailable)",
-                }
-                profiler.end_stage(
-                    "wordpress_sync",
-                    log_step_outcome("wordpress_sync", aggregated["wordpress_sync"]),
-                )
-        else:
-            aggregated["wordpress_sync"] = {
-                "skipped": True,
-                "message": "WordPress sync skipped",
-            }
-            profiler.end_stage(
-                "wordpress_sync",
-                log_step_outcome("wordpress_sync", aggregated["wordpress_sync"]),
-            )
-
         transcript_result = aggregated.get("transcript_fetch") or {}
         extract_result = aggregated.get("anchor_extract") or {}
         article_result = aggregated.get("article_write") or {}
         image_result = aggregated.get("image_generate") or {}
-        wp_result = aggregated.get("wordpress_sync") or {}
         logger.info(
-            "Pipeline run completed: success=%s transcripts_fetched=%s anchors_extracted=%s articles_generated=%s images_generated=%s wp_synced=%s wp_failed=%s",
+            "Pipeline run completed: success=%s transcripts_fetched=%s anchors_extracted=%s articles_generated=%s images_generated=%s",
             aggregated.get("success", True),
             transcript_result.get("transcripts_fetched", 0),
             extract_result.get("anchors_extracted", 0),
             article_result.get("articles_generated", 0),
             image_result.get("images_generated", 0),
-            wp_result.get("synced", 0),
-            wp_result.get("failed", 0),
         )
         return aggregated
     finally:
@@ -503,21 +391,6 @@ def regenerate_articles_from_anchors(
             "from extracted anchors."
         ),
     ),
-    artist: Artist = Artist.FRA1,
-    image_model: Optional[ImageModel] = Query(
-        default=ImageModel.GPT_IMAGE_1,
-        description=(
-            "Image generation model used when cover art is missing before WordPress create-on-miss sync."
-        ),
-    ),
-    snippet_text_model: Optional[TextModel] = Query(
-        default=TextModel.GEMINI_2_5_FLASH,
-        description=(
-            "Text model used to condense article context into an image prompt snippet "
-            "before calling the image model."
-        ),
-    ),
-    sync_to_wordpress: bool = False,
     deps: AppDependencies = Depends(AppDependencies),
 ) -> Dict[str, Any]:
     """Batch extract anchors and write or refresh articles (body + bullets).
@@ -525,13 +398,9 @@ def regenerate_articles_from_anchors(
     For each transcript without anchors (up to ``amount``):
 
     1. Run anchor extraction via :meth:`~app.services.pipeline_service.PipelineService.run_bulk_extract_anchors`.
-    2. For each successful extraction, generate article content from anchors. When a local
-       SQLite article row already exists, content and bullets are updated in place (title
+    2. For each successful extraction, generate article content from anchors. When an
+       article row already exists, content and bullets are updated in place (title
        unchanged). When only a transcript exists, a new ``articles`` row is inserted.
-    3. Optionally sync to WordPress via ``update-article-body`` (updates existing posts
-       or creates a draft with meeting_date, featured_image, and committee category when
-       none match ``youtube_id``). Cover art is generated automatically when missing before
-       a WordPress create-on-miss sync.
 
     When fewer eligible transcripts exist than ``amount``, the response ``message`` reports
     ``requested``, ``found_without_anchors``, and how many were processed.
@@ -552,11 +421,6 @@ def regenerate_articles_from_anchors(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Pipeline service not available",
         )
-    if sync_to_wordpress and not deps.wordpress_sync_service:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="WordPress sync service not available",
-        )
     try:
         resolve_gemini_text_model(
             extractor_text_model,
@@ -567,20 +431,6 @@ def regenerate_articles_from_anchors(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
-
-    wp_svc = deps.wordpress_sync_service
-
-    on_wp_ids: set[str] = set()
-    if sync_to_wordpress and wp_svc:
-        try:
-            on_wp_ids = wp_svc.get_article_youtube_ids()
-        except Exception as e:
-            logger.warning(
-                "Regenerate: get_article_youtube_ids failed (proceeding with empty set): %s",
-                e,
-            )
-
-    resolved_image_model = image_model or ImageModel.GPT_IMAGE_1
 
     extract_batch = pipeline.run_bulk_extract_anchors(
         amount,
@@ -595,8 +445,6 @@ def regenerate_articles_from_anchors(
 
     articles_regenerated = 0
     articles_failed = 0
-    wordpress_synced = 0
-    wordpress_failed = 0
     results: list[Dict[str, Any]] = []
 
     for extract_result in extract_batch.get("results", []):
@@ -606,8 +454,6 @@ def regenerate_articles_from_anchors(
             "article_id": None,
             "extract": extract_result,
             "regenerate": None,
-            "image": None,
-            "wordpress": None,
         }
 
         if not extract_result.get("success"):
@@ -629,41 +475,6 @@ def regenerate_articles_from_anchors(
 
         if regenerate_result.get("success"):
             articles_regenerated += 1
-            if sync_to_wordpress and wp_svc:
-                article_id = regenerate_result.get("article_id")
-                create_on_miss = youtube_id not in on_wp_ids
-                if create_on_miss and article_id is not None and deps.database:
-                    deps.database.cursor.execute(
-                        "SELECT id FROM art WHERE article_id = ?",
-                        (article_id,),
-                    )
-                    if not deps.database.cursor.fetchone():
-                        image_result = pipeline.generate_image_for_article(
-                            article_id,
-                            artist,
-                            resolved_image_model,
-                            snippet_text_model=snippet_text_model,
-                        )
-                        item["image"] = image_result
-                        if not image_result.get("success"):
-                            item["wordpress"] = {
-                                "success": False,
-                                "error": image_result.get(
-                                    "error", "Image generation failed"
-                                ),
-                            }
-                            wordpress_failed += 1
-                            results.append(item)
-                            continue
-                wp_result = wp_svc.sync_regenerated_article_to_wordpress(
-                    youtube_id,
-                    created=regenerate_result.get("mode") == "created",
-                )
-                item["wordpress"] = wp_result
-                if wp_result.get("success"):
-                    wordpress_synced += 1
-                else:
-                    wordpress_failed += 1
         else:
             articles_failed += 1
 
@@ -685,8 +496,6 @@ def regenerate_articles_from_anchors(
         "anchors_failed": anchors_failed,
         "articles_regenerated": articles_regenerated,
         "articles_failed": articles_failed,
-        "wordpress_synced": wordpress_synced,
-        "wordpress_failed": wordpress_failed,
         "results": results,
         "message": message,
     }

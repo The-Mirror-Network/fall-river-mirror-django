@@ -33,7 +33,6 @@ def pipeline_run(
     journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
     image_model: Optional[ImageModel] = ImageModel.GPT_IMAGE_1,
     snippet_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_FLASH,
-    sync_to_wordpress: bool = False,
 ):
     from app.routers.pipeline import run_data_pipeline
 
@@ -52,7 +51,6 @@ def pipeline_run(
         journalist_text_model=journalist_text_model,
         image_model=image_model,
         snippet_text_model=snippet_text_model,
-        sync_to_wordpress=sync_to_wordpress,
     )
 
 
@@ -66,10 +64,6 @@ def pipeline_regenerate(
     extractor: Extractor = Extractor.GEMMA_NYE,
     extractor_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
     journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
-    artist: Artist = Artist.FRA1,
-    image_model: Optional[ImageModel] = ImageModel.GPT_IMAGE_1,
-    snippet_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_FLASH,
-    sync_to_wordpress: bool = False,
 ):
     from app.routers.pipeline import regenerate_articles_from_anchors
 
@@ -82,8 +76,4 @@ def pipeline_regenerate(
         extractor=extractor,
         extractor_text_model=extractor_text_model,
         journalist_text_model=journalist_text_model,
-        artist=artist,
-        image_model=image_model,
-        snippet_text_model=snippet_text_model,
-        sync_to_wordpress=sync_to_wordpress,
     )

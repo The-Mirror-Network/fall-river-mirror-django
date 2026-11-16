@@ -1,6 +1,6 @@
 # Django Ninja + Astro (SSG)
 
-Two Compose profiles — WordPress does not start.
+Two Compose profiles.
 
 ```bash
 # Dev — Postgres + Django API (:8005) + Astro dev (:4321)

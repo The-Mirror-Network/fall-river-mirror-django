@@ -2,7 +2,7 @@ from typing import Optional
 
 from ninja import Router
 
-from api.ops.bridge import call_handler, wordpress_gone
+from api.ops.bridge import call_handler
 
 router = Router(tags=["queue"])
 
@@ -20,11 +20,6 @@ def queue_cleanup(request):
     from app.routers.queue import cleanup_video_queue
 
     return call_handler(cleanup_video_queue)
-
-
-@router.get("/queue/compare-wordpress")
-def queue_compare_wordpress(request):
-    wordpress_gone()
 
 
 @router.get("/queue/stats")

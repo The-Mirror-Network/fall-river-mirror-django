@@ -23,7 +23,7 @@ past_end_time() {
   [ "$hour" -ge "$END_HOUR" ]
 }
 
-query_string="journalist=FRJ1&tone=professional&article_type=sequential_news&image_model=gpt-image-1&sync_to_wordpress=false"
+query_string="journalist=FRJ1&tone=professional&article_type=sequential_news"
 URL="${BASE_URL}/pipeline/regenerate/${AMOUNT}?${query_string}"
 
 log "regenerate-loop start amount=${AMOUNT} sleep=${SLEEP_SEC}s end_hour=${END_HOUR} url=${BASE_URL}"

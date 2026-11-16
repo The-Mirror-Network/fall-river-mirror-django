@@ -1,4 +1,4 @@
-# FastAPI, Docker, and WordPress dev environment for The Fall River Mirror
+# FastAPI and Docker dev environment for The Fall River Mirror
 
 **License:** This project is licensed under the [Polyform Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) license. Noncommercial use is free; commercial use is prohibited without permission. See [LICENSE](LICENSE) for full terms.
 
@@ -39,7 +39,6 @@
 This project provides a development environment for The Fall River Mirror with:
 
 - **FastAPI backend**: Python API with AI-powered article generation
-- **WordPress frontend**: Content management system
 - **Docker environment**: Profile-based Compose (`dev` vs `prod`) — see [Development vs production mode](#development-vs-production-mode)
 - **Transcript caching**: Intelligent YouTube transcript storage and retrieval
 - **CRUD operations**: Full create, read, update, delete API for articles
@@ -69,17 +68,9 @@ You will need to create the following three credential files in the project root
 
 **Note:** These files are already listed in `.gitignore` and will not be committed to the repository. You must obtain the contents for these files yourself through the appropriate Google Cloud Console and OAuth setup processes.
 
-In order to run this project, you will need to create two images with Docker.
-
 ### Building Docker images
 
-The first one is the WordPress image. To build, use the following command:
-
-```bash
-docker build -t fr-mirror .
-```
-
-The second image you need to create is for the Python API. To build this one, enter the following command:
+Build the Python API image with:
 
 ```bash
 docker build -f Dockerfile.ai -t fr-mirror-ai .
@@ -91,8 +82,8 @@ Now you are ready to create the environment. The sites will be available at loca
 
 Use the same [`docker-compose.yml`](docker-compose.yml) with Compose **profiles** — pass `--profile dev` or `--profile prod` so Compose starts the right services (see [Development vs production mode](#development-vs-production-mode) for detail).
 
-- **Development (full stack):** `docker compose --profile dev up` — WordPress, MySQL, mirror-ai, Typesense, Caddy, etc. Use `.env`; set `WORDPRESS_BASE_URL` to your local WordPress (e.g. `http://wordpress:80` or `http://localhost:9004`).
-- **Production:** `docker compose --profile prod up` — mirror-ai plus prod-oriented services (e.g. Typesense, Caddy); no local WordPress/MySQL. Load production overrides via `.env.prod` (e.g. `WORDPRESS_BASE_URL=https://fallrivermirror.com`).
+- **Development:** `docker compose --profile dev up` — mirror-ai, Typesense, and Caddy. Use `.env`.
+- **Production:** `docker compose --profile prod up` — the same services, with production overrides from `.env.prod`.
 
 ### Refresh Python dependencies in profile-based Docker setups
 
@@ -126,35 +117,33 @@ How the system is set up after the prod-only compose change.
 
 ### Goal
 
-- **Development**: Full local stack — WordPress + MySQL + mirror-ai (FastAPI). FastAPI talks to local WordPress. Use local URLs in `.env`.
-- **Production**: mirror-ai (FastAPI) plus prod support services (e.g. Typesense, Caddy); no local WordPress or MySQL. FastAPI talks to the live WordPress instance at fallrivermirror.com. Use production values in `.env.prod`.
+- **Development**: mirror-ai (FastAPI) plus Typesense and Caddy. Use local URLs in `.env`.
+- **Production**: the same services, with production values in `.env.prod`.
 
 ### Two modes
 
 | Aspect | Development | Production |
 |--------|-------------|------------|
-| **What runs** | mirror-ai + db + wordpress + my-wpcli + phpmyadmin (+ shared e.g. Typesense) | mirror-ai + Typesense + Caddy (no WordPress/MySQL) |
-| **WordPress** | Local container (same compose network) | Not started; use live site |
-| **MySQL** | Local container | Not started |
+| **What runs** | mirror-ai + Typesense + Caddy | mirror-ai + Typesense + Caddy |
 | **How to start** | `docker compose --profile dev up` (or `... down`) | `docker compose --profile prod up` (or `... down`) |
-| **Env file** | `.env` (local values, e.g. `WORDPRESS_BASE_URL` to local IP or `http://wordpress:80`) | `.env.prod` (production values; `WORDPRESS_BASE_URL=https://fallrivermirror.com`) |
+| **Env file** | `.env` | `.env.prod` loaded after `.env` |
 
 ### Env / config
 
-- **`.env`** — used by both modes. Contains all variables for the full stack and mirror-ai (API keys, DB, ports, etc.). For dev, set `WORDPRESS_BASE_URL` to your local WordPress (e.g. `http://wordpress:80` or `http://localhost:9004`).
-- **`.env.prod`** — loaded by prod-profile services in [`docker-compose.yml`](docker-compose.yml) *after* `.env` so it overrides. Contains only the values that differ in production; at minimum `WORDPRESS_BASE_URL=https://fallrivermirror.com`.
+- **`.env`** — used by both modes. Contains variables for mirror-ai (API keys, DB, ports, and so on).
+- **`.env.prod`** — loaded by prod-profile services in [`docker-compose.yml`](docker-compose.yml) *after* `.env` so it overrides. Contains only the values that differ in production.
 
 Both modes use the same [`docker-compose.yml`](docker-compose.yml); pass `--profile dev` or `--profile prod` so Compose starts the right services.
 
 ### Docker Compose
 
-- **Development**: [`docker-compose.yml`](docker-compose.yml) with `--profile dev` starts the full stack (WordPress, MySQL, dev tooling, mirror-ai, shared services such as Typesense). Dev mirror-ai may use additional env files as declared in compose (see `env_file` on each service).
-- **Production**: Same file with `--profile prod` starts prod-oriented services (mirror-ai, Caddy, Typesense, etc.) and uses layered env files on those services so `.env.prod` overrides (e.g. `WORDPRESS_BASE_URL`).
+- **Development**: [`docker-compose.yml`](docker-compose.yml) with `--profile dev` starts mirror-ai, Typesense, and Caddy.
+- **Production**: Same file with `--profile prod` starts those services and layers `.env.prod` over `.env`.
 
 ### Usage summary
 
 - **Dev:** `docker compose --profile dev up` or `docker compose --profile dev down` (from the directory containing `docker-compose.yml` and `.env`).
-- **Prod:** `docker compose --profile prod up` or `docker compose --profile prod down` (same directory; keep `.env.prod` with production values, including `WORDPRESS_BASE_URL=https://fallrivermirror.com`).
+- **Prod:** `docker compose --profile prod up` or `docker compose --profile prod down` (same directory; keep `.env.prod` with production values).
 
 ## Features
 
@@ -218,13 +207,9 @@ Both modes use the same [`docker-compose.yml`](docker-compose.yml); pass `--prof
 
 - `GET /yt_crawler/{video_id}` — Process YouTube videos and generate articles
 
-### WordPress
-
-- `GET /wordpress/test-jwt` — Verify JWT against the configured WordPress base URL (e.g. fallrivermirror.com). Read-only; sends a GET to the article-youtube-ids endpoint and returns success/status. Does not create or modify any content.
-
 ### Pipeline orchestration
 
-- `POST /pipeline/run` — End-to-end queue/fetch/extract/write/image/sync workflow.
+- `POST /pipeline/run` — End-to-end queue/fetch/extract/write/image workflow.
 - Model controls on `/pipeline/run`:
   - `extractor_text_model` (Gemini-only for extraction)
   - `journalist_text_model`
@@ -406,14 +391,14 @@ erDiagram
 
 ## Application architecture
 
-The HTTP API is split into **domain routers** under [`app/routers/`](app/routers/), a thin **[`app/main.py`](app/main.py)** entrypoint that wires the app, and **services** under [`app/services/`](app/services/) for orchestration (pipeline, WordPress sync, images). Route handlers obtain shared objects through **`AppDependencies`** ([`app/dependencies.py`](app/dependencies.py)), which reads from `request.app.state` populated at startup in `main.py`. A compact mirror of this section lives in [`docs/http-api-architecture.md`](docs/http-api-architecture.md).
+The HTTP API is split into **domain routers** under [`app/routers/`](app/routers/), a thin **[`app/main.py`](app/main.py)** entrypoint that wires the app, and **services** under [`app/services/`](app/services/) for orchestration (pipeline, images). Route handlers obtain shared objects through **`AppDependencies`** ([`app/dependencies.py`](app/dependencies.py)), which reads from `request.app.state` populated at startup in `main.py`. A compact mirror of this section lives in [`docs/http-api-architecture.md`](docs/http-api-architecture.md).
 
 ### Layers (overview)
 
-- **`main.py`** — Constructs `FastAPI`, configures logging and middleware (request logging for selected paths, optional docs protection), opens the SQLite `Database`, runs enum sync (`DatabaseSync`), seeds journalist rows (`JournalistManager`), builds `TranscriptManager` / `ArticleGenerator`, instantiates **`WordPressSyncService`**, **`PipelineService`**, and **`ImageService`**, attaches them to **`app.state`**, registers routers with `include_router`, and logs DB row counts on startup.
-- **`app/dependencies.AppDependencies`** — Injected via `Depends(AppDependencies)` in routers; exposes `database`, `transcript_manager`, `article_generator`, `journalist_manager`, `articles_db`, `wordpress_sync_service`, `pipeline_service`, and `image_service`.
+- **`main.py`** — Constructs `FastAPI`, configures logging and middleware (request logging for selected paths, optional docs protection), opens the database, runs enum sync (`DatabaseSync`), seeds journalist rows (`JournalistManager`), builds `TranscriptManager` / `ArticleGenerator`, instantiates **`PipelineService`** and **`ImageService`**, attaches them to **`app.state`**, registers routers with `include_router`, and logs DB row counts on startup.
+- **`app/dependencies.AppDependencies`** — Injected via `Depends(AppDependencies)` in routers; exposes `database`, `transcript_manager`, `article_generator`, `journalist_manager`, `articles_db`, `pipeline_service`, and `image_service`.
 - **`app/routers/`** — One module per area; each defines an `APIRouter` with routes for that domain.
-- **`app/services/`** — Longer workflows reused from multiple routers (e.g. pipeline run, batch WordPress sync, image generation helpers).
+- **`app/services/`** — Longer workflows reused from multiple routers (e.g. pipeline run, image generation helpers).
 
 ### Layer diagram
 
@@ -426,7 +411,6 @@ flowchart LR
   end
   subgraph state [app.state]
     Shared[database transcript_manager article_generator journalist_manager articles_db]
-    WordPressSyncService[wordpress_sync_service]
     PipelineService[pipeline_service]
     ImageService[image_service]
   end
@@ -440,7 +424,6 @@ flowchart LR
     Images[images]
     Queue[queue]
     Pipeline[pipeline]
-    WordPress[wordpress]
     Journalist[journalist]
     Crawler[crawler]
     Editor[editor]
@@ -451,9 +434,7 @@ flowchart LR
   Mount --> routers
   routers --> AD
   AD --> state
-  WordPress --> WordPressSyncService
   Pipeline --> PipelineService
-  Pipeline --> WordPressSyncService
   PipelineService --> ImageService
   Images --> ImageService
 ```
@@ -466,12 +447,11 @@ flowchart LR
 | **`transcripts`** | Transcript fetch/delete/bulk fetch, list without articles, counts, **`GET /transcripts/pending/{journalist}`** |
 | **`articles`** | Article CRUD (SQLite + selective use of in-memory `articles_db`), generation, bullet points, dedupe utilities, title cleanup |
 | **`images`** | Image/art generation, fetch, delete, regenerate, duplicate cleanup |
-| **`queue`** | Queue build/cleanup/stats/clear, **`GET /queue/compare-wordpress`** |
+| **`queue`** | Queue build/cleanup/stats/clear |
 | **`pipeline`** | **`POST /pipeline/run`** orchestration via `PipelineService` |
-| **`wordpress`** | Sync endpoints, JWT helpers, featured-image repair, sync audit |
 | **`journalist`** | **`GET /journalist/{journalist_name}`** |
 | **`crawler`** | **`GET /yt_crawler/{video_id}`** |
-| **`editor`** | Fact-check endpoints and swap article content toward WordPress (spell-checking is owned by Gemma's pass 4, not a post-hoc article editor) |
+| **`editor`** | Fact-check endpoints (spell-checking is owned by Gemma's pass 4, not a post-hoc article editor) |
 
 ### Dependency injection and tests
 
@@ -609,7 +589,7 @@ app/
 ├── main.py                          # FastAPI app factory: startup wiring, middleware, app.state, router includes
 ├── dependencies.py                  # AppDependencies — Depends(...) for routers (reads app.state)
 ├── routers/                         # Domain APIRouter modules (health, transcripts, articles, …)
-├── services/                        # PipelineService, WordPressSyncService, ImageService
+├── services/                        # PipelineService, ImageService
 ├── data/
 │   ├── create_database.py           # Database management
 │   ├── enum_classes.py              # Enums (Tone, ArticleType, etc.)
@@ -666,7 +646,7 @@ Install test dependencies first if needed: `pip install -r requirements.txt` (py
 
 #### How the tests work
 
-- **Dependency overrides:** Route handlers use `Depends(AppDependencies)` ([`app/dependencies.py`](app/dependencies.py)). In tests, **`AppDependencies`** is overridden so every request gets a **test double**: an in-memory SQLite database plus mocks for external services (YouTube, WordPress, etc.). No production DB or APIs are touched. See [`tests/conftest.py`](tests/conftest.py) for the `client` fixture and `_make_test_deps`.
+- **Dependency overrides:** Route handlers use `Depends(AppDependencies)` ([`app/dependencies.py`](app/dependencies.py)). In tests, **`AppDependencies`** is overridden so every request gets a **test double**: an in-memory SQLite database plus mocks for external services (YouTube, and so on). No production DB or APIs are touched. See [`tests/conftest.py`](tests/conftest.py) for the `client` fixture and `_make_test_deps`.
 - **Layers:**
   - **Unit tests** (`tests/unit/`) exercise one class or module in isolation with mocks (e.g. `TranscriptManager` with a fake DB and patched YouTube API).
   - **API integration tests** (`tests/integration/api/`) call routes via FastAPI’s `TestClient` using the overridden deps; they assert status codes and response shape.
@@ -758,7 +738,6 @@ pipeline order:
 | `article_writing`  | Article body                           | FR J1 body generation                           |
 | `bullet_points`    | Bullet-point summary                   | bullet generation                               |
 | `image_generation` | Cover image                            | `gpt-image-1` generation                        |
-| `wordpress_sync`   | WordPress publish                      | one publish round-trip                          |
 
 Each stage carries a human `duration` (`MM:SS`, auto `HH:MM:SS` past an hour)
 and a numeric `elapsed_seconds` (kept so `totals` stay exact). Stages that hit
@@ -774,7 +753,7 @@ Re-running extraction (fresh `run_id`) replaces the `extraction` stage's
 passes; re-running any single-shot stage replaces that stage entry. All of
 this logging is best-effort and never blocks the pipeline. Per-video stage
 timers live in `app/services/pipeline_service.py` (transcript, extraction,
-image) and `app/routers/pipeline.py` (WordPress sync); the schema + writers
+image); the schema + writers
 are in `app/agent_kit/utility_classes/run_logging.py`.
 
 ### Log levels
