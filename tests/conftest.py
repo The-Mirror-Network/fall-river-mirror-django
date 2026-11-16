@@ -1,26 +1,23 @@
 """
 Pytest configuration and shared fixtures for the test suite.
 
-This module wires the app for testing by overriding FastAPI's dependency injection.
-Routes use ``Depends(AppDependencies)`` (from app.dependencies). We override
-``AppDependencies`` so they receive a test double (real in-memory DB + mocks
-for externals) instead of production dependencies, so tests run without
-hitting YouTube or the real database.
+API tests call the Django Ninja app and patch ``api.ops.bridge.deps`` so a
+request receives a test double (in-memory DB and mocks) instead of the
+production runtime.
 """
 
 import os
 from unittest.mock import Mock
 
-# FastAPI route tests use in-memory SQLite. Force this before app.main import
-# (open_app_database now defaults to Postgres).
+# Route tests use in-memory SQLite. Force this before any database open
+# (open_app_database defaults to Postgres).
 os.environ["APP_DB"] = "sqlite"
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.main import app
-from app.dependencies import AppDependencies
 from app.data.create_database import Database
+from tests.api_client import django_client_with_deps
 
 
 @pytest.fixture(scope="session")
@@ -41,7 +38,7 @@ def test_database():
 @pytest.fixture
 def mock_transcript_manager():
     """
-    Mock for ``TranscriptManager`` used in overridden ``AppDependencies``.
+    Mock for ``TranscriptManager`` used in the patched dependencies.
 
     In tests, set ``mock_transcript_manager.get_transcript.return_value = {...}``
     or ``.side_effect = Exception(...)`` to drive success or error behavior
@@ -53,23 +50,16 @@ def mock_transcript_manager():
 @pytest.fixture
 def mock_article_generator():
     """
-    Mock for ``ArticleGenerator`` in overridden ``AppDependencies``.
+    Mock for ``ArticleGenerator`` in the patched dependencies.
 
-    Used by the test client's dependency override; configure in tests if
-    an endpoint under test calls the article generator.
+    Configure in a test when an endpoint calls the article generator.
     """
     return Mock()
 
 
 @pytest.fixture
 def test_articles_db():
-    """
-    Mutable dict used as ``deps.articles_db`` for GET /articles/{id} tests.
-
-    Pre-populate in a test (e.g. ``test_articles_db["art-1"] = {"title": "..."}``)
-    to assert the endpoint returns that data. Same dict is reused for the
-    duration of the test.
-    """
+    """Mutable dict used as ``deps.articles_db`` for in-memory article helpers."""
     return {}
 
 
@@ -77,9 +67,9 @@ def _make_test_deps(test_db, mock_tm, mock_ag, articles_db):
     """
     Build a test double with the same interface as ``AppDependencies``.
 
-    Routers read database, transcript_manager, article_generator, articles_db,
-    etc. We supply the session test DB and fixture mocks; other attributes
-    (e.g. pipeline_service) are None so routes that don't use them still pass.
+    Handlers read database, transcript_manager, article_generator, articles_db,
+    and so on. Other attributes (for example pipeline_service) are None so
+    routes that don't use them still pass.
     """
     deps = Mock()
     deps.database = test_db
@@ -94,32 +84,15 @@ def _make_test_deps(test_db, mock_tm, mock_ag, articles_db):
 
 @pytest.fixture
 def client(test_database, mock_transcript_manager, mock_article_generator, test_articles_db):
-    """
-    FastAPI test client with dependency overrides applied.
-
-    When a request hits a route that uses ``Depends(AppDependencies)``, FastAPI
-    calls our override and injects the test double (session DB + mocks).
-    Overrides are cleared in a ``finally`` so the real app is unchanged after
-    the test. ``raise_server_exceptions=False`` so 500 responses return a
-    response object instead of raising, allowing tests to assert on error status.
-    """
-    def get_test_deps(request=None):
-        """Override for AppDependencies; ignores request, returns test double."""
-        return _make_test_deps(
-            test_database,
-            mock_transcript_manager,
-            mock_article_generator,
-            test_articles_db,
-        )
-
-    app.dependency_overrides[AppDependencies] = get_test_deps
-    try:
-        with TestClient(
-            app, raise_server_exceptions=False
-        ) as test_client:
-            yield test_client
-    finally:
-        app.dependency_overrides.clear()
+    """Django test client with pipeline dependencies replaced by the test double."""
+    deps = _make_test_deps(
+        test_database,
+        mock_transcript_manager,
+        mock_article_generator,
+        test_articles_db,
+    )
+    with django_client_with_deps(deps) as test_client:
+        yield test_client
 
 
 @pytest.fixture

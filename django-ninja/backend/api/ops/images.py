@@ -16,7 +16,7 @@ def image_generate_batch(
     model: ImageModel = ImageModel.GPT_IMAGE_1,
     snippet_text_model: Optional[TextModel] = None,
 ):
-    from app.routers.images import bulk_generate_images
+    from api.routes.images import bulk_generate_images
 
     return call_handler(
         bulk_generate_images,
@@ -35,7 +35,7 @@ def image_generate(
     model: ImageModel = ImageModel.GPT_IMAGE_1,
     snippet_text_model: Optional[TextModel] = None,
 ):
-    from app.routers.images import generate_image
+    from api.routes.images import generate_image
 
     return call_handler(
         generate_image,
@@ -48,14 +48,14 @@ def image_generate(
 
 @router.delete("/image/delete/{art_id}")
 def image_delete(request, art_id: int):
-    from app.routers.images import delete_art_endpoint
+    from api.routes.images import delete_art_endpoint
 
     return call_handler(delete_art_endpoint, art_id=art_id)
 
 
 @router.delete("/art/delete-all")
 def art_delete_all(request):
-    from app.routers.images import delete_all_art_endpoint
+    from api.routes.images import delete_all_art_endpoint
 
     return call_handler(delete_all_art_endpoint)
 
@@ -68,7 +68,7 @@ def image_regenerate(
     model: ImageModel = ImageModel.GPT_IMAGE_1,
     snippet_text_model: Optional[TextModel] = None,
 ):
-    from app.routers.images import regenerate_art_image
+    from api.routes.images import regenerate_art_image
 
     return call_handler(
         regenerate_art_image,
@@ -81,6 +81,6 @@ def image_regenerate(
 
 @router.delete("/art/cleanup-duplicates")
 def art_cleanup_duplicates(request):
-    from app.routers.images import cleanup_duplicate_art
+    from api.routes.images import cleanup_duplicate_art
 
     return call_handler(cleanup_duplicate_art)

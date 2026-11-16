@@ -438,11 +438,7 @@ Use the provided test script to verify all CRUD operations:
 python test_crud_endpoints.py
 ```
 
-Make sure your FastAPI server is running first:
-
-```bash
-uvicorn app.main:app --reload
-```
+Make sure the Django API is running first (`django-ninja-api`, host port 8005).
 
 ## Best Practices
 

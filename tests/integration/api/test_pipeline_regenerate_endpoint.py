@@ -3,11 +3,8 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from fastapi.testclient import TestClient
-
 from app.data.enum_classes import Extractor, Journalist, TextModel, Tone, ArticleType
-from app.dependencies import AppDependencies
-from app.main import app
+from tests.api_client import django_client_with_deps
 
 
 class RegenerateStubPipelineService:
@@ -94,7 +91,7 @@ def _build_test_client(
     pipeline_service: RegenerateStubPipelineService,
     *,
     articles: dict | None = None,
-) -> TestClient:
+):
     articles = articles if articles is not None else _articles_by_youtube_id()
 
     mock_db = MagicMock()
@@ -104,8 +101,8 @@ def _build_test_client(
 
     mock_db.get_article_by_youtube_id.side_effect = get_article_by_youtube_id
 
-    def get_test_deps(_request=None):
-        return SimpleNamespace(
+    return django_client_with_deps(
+        SimpleNamespace(
             database=mock_db,
             transcript_manager=None,
             article_generator=None,
@@ -114,20 +111,13 @@ def _build_test_client(
             pipeline_service=pipeline_service,
             image_service=None,
         )
-
-    app.dependency_overrides[AppDependencies] = get_test_deps
-    return TestClient(app, raise_server_exceptions=False)
-
-
-def _clear_dependency_overrides() -> None:
-    app.dependency_overrides.clear()
+    )
 
 
 def test_regenerate_endpoint_reports_requested_vs_found() -> None:
     stub = RegenerateStubPipelineService(found_without_anchors=3)
     with _build_test_client(stub) as client:
-        response = client.post("/pipeline/regenerate/8")
-    _clear_dependency_overrides()
+        response = client.post("/api/pipeline/regenerate/8")
 
     assert response.status_code == 200
     payload = response.json()
@@ -162,8 +152,7 @@ def test_regenerate_creates_when_no_local_article() -> None:
     stub.regenerate_article_from_anchors = regenerate_with_create
 
     with _build_test_client(stub, articles={}) as client:
-        response = client.post("/pipeline/regenerate/1")
-    _clear_dependency_overrides()
+        response = client.post("/api/pipeline/regenerate/1")
 
     assert response.status_code == 200
     payload = response.json()

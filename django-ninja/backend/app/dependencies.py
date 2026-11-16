@@ -1,11 +1,9 @@
-"""
-Dependency injection container (OOP). Exposes app.state-backed dependencies
-as properties for use in route handlers via Depends(AppDependencies).
+"""Service lookup for route handlers.
+
+Django Ninja builds one instance per call from :func:`app.runtime.get_runtime`.
 """
 
 from typing import Any, Dict, Optional
-
-from fastapi import Request
 
 from app import ArticleGenerator, TranscriptManager
 from app.agent_kit.agents.extractors.gemma_nye import GemmaNye
@@ -15,31 +13,19 @@ from app.data.journalist_manager import JournalistManager
 
 
 class AppDependencies:
-    """
-    Holds request-scoped access to app.state (database, managers, services).
-    FastAPI injects one instance per request when using Depends(AppDependencies).
-    Django Ninja constructs ``AppDependencies()`` with no request and reads
-    :func:`app.runtime.get_runtime`.
-    """
+    """Database, managers, and pipeline services for the current process."""
 
-    def __init__(self, request: Request) -> None:
-        self._request = request
-        self._runtime = None
+    def __init__(self) -> None:
+        from app.runtime import get_runtime
+
+        self._runtime = get_runtime()
 
     @classmethod
     def from_runtime(cls) -> "AppDependencies":
-        """Django Ninja (no FastAPI Request) — same services as leftover FastAPI."""
-        obj = object.__new__(cls)
-        obj._request = None
-        from app.runtime import get_runtime
-
-        obj._runtime = get_runtime()
-        return obj
+        return cls()
 
     def _attr(self, name: str, default: Any = None) -> Any:
-        if self._runtime is not None:
-            return getattr(self._runtime, name, default)
-        return getattr(self._request.app.state, name, default)
+        return getattr(self._runtime, name, default)
 
     @property
     def database(self) -> Optional[Database]:

@@ -66,7 +66,7 @@ flowchart LR
   classDef cache fill:#fff4d6,color:#7a5a00,stroke:#7a5a00
 ```
 
-**Hard stop**: if transcript fetch returns no targets, `/pipeline/run` short-circuits before any article or image work (`app/routers/pipeline.py`).
+**Hard stop**: if transcript fetch returns no targets, `/pipeline/run` short-circuits before any article or image work (`api/routes/pipeline.py`).
 
 ---
 
@@ -264,7 +264,7 @@ The three-section design above is the target; the code wiring is partially there
 
 ## Files referenced
 
-- Orchestration: `app/services/pipeline_service.py`, `app/routers/pipeline.py`, `app/routers/extractions.py`
+- Orchestration: `app/services/pipeline_service.py`, `api/routes/pipeline.py`, `api/routes/extractions.py`
 - Extraction agent: `app/agent_kit/agents/extractors/gemma_nye.py`, `base_extractor.py`, `schemas.py`
 - Extraction context: `app/agent_kit/agents/extractors/context_files/{system_instructions,user_prompts,bios,descriptions}/`
 - Persistence: `app/data/anchor_manager.py`, `app/data/create_database.py`, `app/data/transcript_manager.py`

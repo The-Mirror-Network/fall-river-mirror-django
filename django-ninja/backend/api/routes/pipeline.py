@@ -1,11 +1,12 @@
 """Pipeline run endpoint."""
 
+from ninja.errors import HttpError
+
 import logging
 import os
 import uuid
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.dependencies import AppDependencies
 from app.data.enum_classes import (
@@ -21,53 +22,25 @@ from app.data.enum_classes import (
 )
 from app.services.pipeline_profiler import PipelineProfiler
 
-router = APIRouter(tags=["pipeline"])
 logger = logging.getLogger(__name__)
 
 
-@router.post("/pipeline/run")
 def run_data_pipeline(
     amount: int,
     channel_url: Optional[str] = None,
     queue_mode: PipelineQueueMode = PipelineQueueMode.USE_WHISPER,
-    auto_build: bool = Query(
-        default=True,
-        description="Unused; retained for API compatibility.",
-    ),
+    auto_build: bool = True,
     journalist: Journalist = Journalist.FR_J1,
     tone: Tone = Tone.PROFESSIONAL,
     article_type: ArticleType = ArticleType.SEQUENTIAL_NEWS,
     extractor: Extractor = Extractor.GEMMA_NYE,
     artist: Artist = Artist.FRA1,
-    extractor_text_model: Optional[TextModel] = Query(
-        default=TextModel.GEMINI_2_5_PRO,
-        description=(
-            "Text model used by the extractor stage when converting transcripts "
-            "into anchor envelopes. Must resolve to a Gemini model for this stage."
-        ),
-    ),
-    journalist_text_model: Optional[TextModel] = Query(
-        default=TextModel.GEMINI_2_5_PRO,
-        description=(
-            "Text model used by the journalist stage to write article body content "
-            "from extracted anchors."
-        ),
-    ),
-    image_model: Optional[ImageModel] = Query(
-        default=ImageModel.GPT_IMAGE_1,
-        description=(
-            "Image generation model used for article cover images in the "
-            "image-generation stage."
-        ),
-    ),
-    snippet_text_model: Optional[TextModel] = Query(
-        default=TextModel.GEMINI_2_5_FLASH,
-        description=(
-            "Text model used to condense the article context into an image prompt "
-            "snippet before calling the image model."
-        ),
-    ),
-    deps: AppDependencies = Depends(AppDependencies),
+    extractor_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
+    journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
+    image_model: Optional[ImageModel] = ImageModel.GPT_IMAGE_1,
+    snippet_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_FLASH,
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Run the full data pipeline end-to-end for **new** channel uploads only.
 
@@ -108,32 +81,20 @@ def run_data_pipeline(
         queue_mode.value,
     )
     if not deps.database:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database not available",
-        )
+        raise HttpError(500, "Database not available")
     if amount <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="amount must be a positive integer",
-        )
+        raise HttpError(400, "amount must be a positive integer")
     channel_url = channel_url or os.environ.get("DEFAULT_YOUTUBE_CHANNEL_URL", "")
     pipeline = deps.pipeline_service
     if not pipeline:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Pipeline service not available",
-        )
+        raise HttpError(500, "Pipeline service not available")
     try:
         resolve_gemini_text_model(
             extractor_text_model,
             field_name="extractor_text_model",
         )
     except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        )
+        raise HttpError(400, str(e))
     resolved_journalist_text_model = journalist_text_model
     resolved_image_model = image_model or ImageModel.GPT_IMAGE_1
 
@@ -370,28 +331,16 @@ def run_data_pipeline(
         aggregated["profiler"] = profiler.finish(aggregated.get("success", True))
 
 
-@router.post("/pipeline/regenerate/{amount}")
 def regenerate_articles_from_anchors(
     amount: int,
     journalist: Journalist = Journalist.FR_J1,
     tone: Tone = Tone.PROFESSIONAL,
     article_type: ArticleType = ArticleType.SEQUENTIAL_NEWS,
     extractor: Extractor = Extractor.GEMMA_NYE,
-    extractor_text_model: Optional[TextModel] = Query(
-        default=TextModel.GEMINI_2_5_PRO,
-        description=(
-            "Text model used by the extractor stage when converting transcripts "
-            "into anchor envelopes. Must resolve to a Gemini model for this stage."
-        ),
-    ),
-    journalist_text_model: Optional[TextModel] = Query(
-        default=TextModel.GEMINI_2_5_PRO,
-        description=(
-            "Text model used by the journalist stage to regenerate article body content "
-            "from extracted anchors."
-        ),
-    ),
-    deps: AppDependencies = Depends(AppDependencies),
+    extractor_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
+    journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Batch extract anchors and write or refresh articles (body + bullets).
 
@@ -406,31 +355,19 @@ def regenerate_articles_from_anchors(
     ``requested``, ``found_without_anchors``, and how many were processed.
     """
     if not deps.database:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database not available",
-        )
+        raise HttpError(500, "Database not available")
     if amount <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="amount must be a positive integer",
-        )
+        raise HttpError(400, "amount must be a positive integer")
     pipeline = deps.pipeline_service
     if not pipeline:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Pipeline service not available",
-        )
+        raise HttpError(500, "Pipeline service not available")
     try:
         resolve_gemini_text_model(
             extractor_text_model,
             field_name="extractor_text_model",
         )
     except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        )
+        raise HttpError(400, str(e))
 
     extract_batch = pipeline.run_bulk_extract_anchors(
         amount,
