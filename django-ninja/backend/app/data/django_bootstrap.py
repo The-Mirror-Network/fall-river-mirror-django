@@ -45,8 +45,7 @@ def ensure_django() -> None:
     os.environ.setdefault(
         "DJANGO_SETTINGS_MODULE", "app.data.pipeline_django_settings"
     )
-    # FastAPI/uvicorn may import this under an async loop; pipeline routes are
-    # mostly sync DB calls. Safe here because we own the process.
+    # Pipeline routes are mostly sync DB calls. Safe here because we own the process.
     os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
 
     import django

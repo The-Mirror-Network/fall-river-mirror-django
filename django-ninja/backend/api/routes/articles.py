@@ -1,11 +1,12 @@
 """Article endpoints: CRUD, generate, write, bullet points, strip tags."""
 
+from ninja.errors import HttpError
+
 import re
 import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 
 from app.dependencies import AppDependencies
 from app.data.enum_classes import (
@@ -24,7 +25,6 @@ from app.agent_kit.agents.journalists.base_journalist import ArticleGenerationEr
 from app.agent_kit.agents.journalists.fr_j1 import FRJ1
 from app.agent_kit.utility_classes.video_jump_links import repair_video_jump_links
 
-router = APIRouter(tags=["articles"])
 logger = logging.getLogger(__name__)
 
 
@@ -41,46 +41,37 @@ def _build_anchor_context_for_youtube_id(
     """
     db = deps.database
     if not db:
-        raise HTTPException(status_code=500, detail="Database not available")
+        raise HttpError(500, "Database not available")
     youtube_id = (youtube_id or "").strip()
     if not youtube_id:
-        raise HTTPException(status_code=400, detail="youtube_id is required")
+        raise HttpError(400, "youtube_id is required")
     transcript_data = db.get_transcript_by_youtube_id(youtube_id)
     if not transcript_data:
-        raise HTTPException(
-            status_code=404,
-            detail=f"No transcript found with youtube_id {youtube_id}",
-        )
+        raise HttpError(404, f"No transcript found with youtube_id {youtube_id}")
     pipeline = deps.pipeline_service
     if not pipeline:
-        raise HTTPException(status_code=500, detail="Pipeline service not available")
+        raise HttpError(500, "Pipeline service not available")
 
     if extraction_result is not None:
         anchor_context = extraction_result.get("article_context")
         if not anchor_context:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Anchor extraction produced no usable anchor context",
-            )
+            raise HttpError(502, "Anchor extraction produced no usable anchor context")
         summary_bullets = extraction_result.get("summary_bullets") or []
         return transcript_data, anchor_context, summary_bullets
 
     anchor_context = pipeline.build_article_context_from_anchors(youtube_id)
     if not anchor_context:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        raise HttpError(400, (
                 f"No anchors found for youtube_id {youtube_id}. "
                 "Run extraction first before article generation."
-            ),
-        )
+            ))
     summary_bullets = pipeline.get_latest_executive_summary_bullets(youtube_id)
     return transcript_data, anchor_context, summary_bullets
 
 
-@router.get("/articles/count")
 def get_article_count(
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Get the total count of articles."""
     try:
@@ -90,24 +81,18 @@ def get_article_count(
         return {"total_articles": count, "message": f"There are {count} articles in the database"}
     except Exception as e:
         logger.error(f"Failed to get article count: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to get article count: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to get article count: {str(e)}")
 
 
-@router.post("/articles/strip-h1-tags")
 def strip_h1_tags_from_articles(
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Strip all H1 tags (and their content) from all articles."""
     try:
         db = deps.database
         if not db:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not initialized",
-            )
+            raise HttpError(500, "Database not initialized")
         all_articles = db.get_all_articles()
         h1_pattern = re.compile(r"<h1[^>]*>.*?</h1>", re.DOTALL | re.IGNORECASE)
         modified_count = 0
@@ -130,28 +115,22 @@ def strip_h1_tags_from_articles(
             "modified_article_ids": modified_ids,
             "total_articles_scanned": len(all_articles),
         }
-    except HTTPException:
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to strip H1 tags: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to strip H1 tags: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to strip H1 tags: {str(e)}")
 
 
-@router.post("/articles/strip-fall-river-from-titles")
 def strip_fall_river_from_titles(
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Remove 'Fall River' from all article titles."""
     try:
         db = deps.database
         if not db:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not initialized",
-            )
+            raise HttpError(500, "Database not initialized")
         all_articles = db.get_all_articles()
         fall_river_pattern = re.compile(r"\bFall River'?s?\b[:\s]*", re.IGNORECASE)
         modified_count = 0
@@ -176,24 +155,21 @@ def strip_fall_river_from_titles(
             "modified_articles": modified_articles,
             "total_articles_scanned": len(all_articles),
         }
-    except HTTPException:
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to strip Fall River from titles: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to strip Fall River from titles: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to strip Fall River from titles: {str(e)}")
 
 
-@router.get("/articles/", response_model=List[Dict[str, Any]])
 def get_all_articles(
     skip: int = 0,
     limit: int = 100,
     article_type: Optional[ArticleType] = None,
     tone: Optional[Tone] = None,
     committee: Optional[str] = None,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> List[Dict[str, Any]]:
     """Retrieve all articles with optional filtering."""
     try:
@@ -210,56 +186,41 @@ def get_all_articles(
         return articles
     except Exception as e:
         logger.error(f"Failed to retrieve articles: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to retrieve articles: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to retrieve articles: {str(e)}")
 
 
-@router.get("/articles/{article_id}", response_model=Dict[str, Any])
 def get_article(
     article_id: str,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Retrieve a specific article by ID."""
     try:
         articles_db = deps.articles_db
         if article_id not in articles_db:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Article with ID {article_id} not found",
-            )
+            raise HttpError(404, f"Article with ID {article_id} not found")
         logger.info(f"Retrieved article with ID: {article_id}")
         return articles_db[article_id]
-    except HTTPException:
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to retrieve article {article_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to retrieve article: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to retrieve article: {str(e)}")
 
 
-@router.delete("/article/{article_id}")
 def delete_article_endpoint(
     article_id: int,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Delete an article and its corresponding image."""
     try:
         db = deps.database
         if not db:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not available",
-            )
+            raise HttpError(500, "Database not available")
         article = db.get_article_by_id(article_id)
         if not article:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Article with ID {article_id} not found",
-            )
+            raise HttpError(404, f"Article with ID {article_id} not found")
         art_deleted_count = db.delete_art_by_article_id(article_id)
         success = db.delete_article_by_id(article_id)
         if success:
@@ -270,33 +231,24 @@ def delete_article_endpoint(
                 "article_id": article_id,
                 "images_deleted": art_deleted_count,
             }
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to delete article {article_id}",
-        )
-    except HTTPException:
+        raise HttpError(500, f"Failed to delete article {article_id}")
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to delete article {article_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to delete article: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to delete article: {str(e)}")
 
 
-@router.delete("/articles/remove-duplicate-per-transcript")
 def remove_duplicate_articles_per_transcript(
     dry_run: bool = False,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Find transcripts with more than one article and delete the extra article(s). Use dry_run=true to see what would be deleted without deleting. This endpoint never deletes transcripts."""
     try:
         db = deps.database
         if not db:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not available",
-            )
+            raise HttpError(500, "Database not available")
         cursor = db.cursor
         cursor.execute(
             """
@@ -356,24 +308,21 @@ def remove_duplicate_articles_per_transcript(
             "deleted_article_ids": to_delete,
             "dry_run": False,
         }
-    except HTTPException:
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Remove duplicate articles failed: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Remove duplicate articles failed: {str(e)}",
-        )
+        raise HttpError(500, f"Remove duplicate articles failed: {str(e)}")
 
 
-@router.post("/article/generate/{journalist}/{tone}/{article_type}/{youtube_id}")
 def generate_article_from_strings(
     journalist: Journalist,
     tone: Tone,
     article_type: ArticleType,
     youtube_id: str,
     text_model: Optional[TextModel] = None,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Generate article from anchors using path parameters. Saves to database."""
     try:
@@ -381,7 +330,7 @@ def generate_article_from_strings(
         jm = deps.journalist_manager
         pipeline = deps.pipeline_service
         if not db or not jm or not pipeline:
-            raise HTTPException(status_code=500, detail="Database not available")
+            raise HttpError(500, "Database not available")
         transcript_data, anchor_context, summary_bullets = _build_anchor_context_for_youtube_id(
             deps, youtube_id
         )
@@ -396,10 +345,7 @@ def generate_article_from_strings(
         journalist_class = journalist_classes.get(journalist)
         if not journalist_class:
             available_journalists = [j.value for j in Journalist]
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Journalist '{journalist.value}' not implemented yet. Available journalists: {available_journalists}",
-            )
+            raise HttpError(400, f"Journalist '{journalist.value}' not implemented yet. Available journalists: {available_journalists}")
         journalist_instance = journalist_class()
         base_context = journalist_instance.load_context(tone=tone, article_type=article_type)
         source_link_context = (
@@ -431,7 +377,7 @@ def generate_article_from_strings(
             )
             journalist_data = jm.get_journalist(journalist_instance.FULL_NAME)
             if not journalist_data:
-                raise HTTPException(status_code=500, detail=f"Failed to create or retrieve journalist '{journalist_instance.FULL_NAME}'")
+                raise HttpError(500, f"Failed to create or retrieve journalist '{journalist_instance.FULL_NAME}'")
         journalist_id = journalist_data["id"]
         transcript_id = transcript_data[0]
         committee = transcript_data[1]
@@ -457,10 +403,7 @@ def generate_article_from_strings(
             )
         inserted_article = db.get_article_by_id(new_article_id)
         if not inserted_article:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Article insert verification failed for article_id={new_article_id}",
-            )
+            raise HttpError(500, f"Article insert verification failed for article_id={new_article_id}")
         logger.info(
             "Article generated successfully by %s using youtube_id %s (article_id=%s)",
             journalist_instance.NAME,
@@ -481,52 +424,26 @@ def generate_article_from_strings(
         }
     except ArticleGenerationError as e:
         logger.warning("Article generation rejected: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(e),
-        )
-    except HTTPException:
+        raise HttpError(502, str(e))
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to generate article: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to generate article: {str(e)}")
+        raise HttpError(500, f"Failed to generate article: {str(e)}")
 
 
-@router.post("/article/create/preview")
 def preview_article(
-    # Query(...) marks this as a URL query param (?youtube_id=...) not a JSON body field,
-    # and the description shows up in Swagger at /docs. ... means required.
-    youtube_id: str = Query(
-        ...,
-        description=(
-            "YouTube video id (11 characters). Must already exist in the "
-            "transcripts table with non-empty content — queue membership is "
-            "not enough. Fetch first via GET /transcript/fetch/{youtube_id} "
-            "if needed."
-        ),
-    ),
+    # youtube_id is required and must already be stored in transcripts.
+    youtube_id: str,
     additional_context: str = "",
     journalist: Journalist = Journalist.FR_J1,
     tone: Tone = Tone.PROFESSIONAL,
     article_type: ArticleType = ArticleType.SEQUENTIAL_NEWS,
     extractor: Extractor = Extractor.GEMMA_NYE,
-    extractor_text_model: Optional[TextModel] = Query(
-        default=TextModel.GEMINI_2_5_PRO,
-        description=(
-            "Text model used by the extractor stage when converting the "
-            "transcript into anchors. Must resolve to a Gemini model. Same "
-            "parameter and default as POST /pipeline/run. Extraction is "
-            "in-memory only; nothing is written to the database."
-        ),
-    ),
-    journalist_text_model: Optional[TextModel] = Query(
-        default=TextModel.GEMINI_2_5_PRO,
-        description=(
-            "Text model used by the journalist to write the article body. "
-            "Same parameter and default as POST /pipeline/run."
-        ),
-    ),
-    deps: AppDependencies = Depends(AppDependencies),
+    extractor_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
+    journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Preview article generation — returns JSON only; does not write to the database.
 
@@ -542,18 +459,18 @@ def preview_article(
     try:
         pipeline = deps.pipeline_service
         if not pipeline:
-            raise HTTPException(status_code=500, detail="Pipeline service not available")
+            raise HttpError(500, "Pipeline service not available")
 
         youtube_id = (youtube_id or "").strip()
         if not youtube_id:
-            raise HTTPException(status_code=400, detail="youtube_id is required")
+            raise HttpError(400, "youtube_id is required")
 
         try:
             resolved_extractor_model = resolve_gemini_text_model(
                 extractor_text_model, field_name="extractor_text_model"
             )
         except ValueError as e:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+            raise HttpError(400, str(e))
 
         extraction_result = pipeline.run_extract_anchors(
             youtube_id,
@@ -562,13 +479,10 @@ def preview_article(
             persist=False,
         )
         if not extraction_result.get("success"):
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=(
+            raise HttpError(502, (
                     "Anchor extraction failed: "
                     f"{extraction_result.get('error') or extraction_result.get('message')}"
-                ),
-            )
+                ))
 
         transcript_data, anchor_context, summary_bullets = _build_anchor_context_for_youtube_id(
             deps, youtube_id, extraction_result=extraction_result
@@ -578,10 +492,7 @@ def preview_article(
         journalist_class = journalist_classes.get(journalist)
         if not journalist_class:
             available_journalists = [j.value for j in Journalist]
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Journalist '{journalist.value}' not implemented yet. Available journalists: {available_journalists}",
-            )
+            raise HttpError(400, f"Journalist '{journalist.value}' not implemented yet. Available journalists: {available_journalists}")
         journalist_instance = journalist_class()
         base_context = journalist_instance.load_context(tone=tone, article_type=article_type)
         source_link_context = (
@@ -635,48 +546,30 @@ def preview_article(
         }
     except ArticleGenerationError as e:
         logger.warning("Article generation rejected: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(e),
-        )
-    except HTTPException:
+        raise HttpError(502, str(e))
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to generate article: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate article: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to generate article: {str(e)}")
 
 
-@router.post("/article/write/{amount_of_articles}")
 def bulk_generate_articles(
     amount_of_articles: int,
     journalist: Journalist = Journalist.FR_J1,
     tone: Tone = Tone.PROFESSIONAL,
     article_type: ArticleType = ArticleType.SEQUENTIAL_NEWS,
-    text_model: Optional[TextModel] = Query(
-        default=TextModel.GEMINI_2_5_PRO,
-        description=(
-            "Text model used by the journalist stage to write article body content "
-            "from extracted anchors."
-        ),
-    ),
-    deps: AppDependencies = Depends(AppDependencies),
+    text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Bulk generate articles from existing transcripts."""
     try:
         if not deps.database:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not available",
-            )
+            raise HttpError(500, "Database not available")
         pipeline = deps.pipeline_service
         if not pipeline:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Pipeline service not available",
-            )
+            raise HttpError(500, "Pipeline service not available")
         logger.info(
             f"Starting bulk article generation: {amount_of_articles} articles, "
             f"journalist={journalist.value}, tone={tone.value}, type={article_type.value}"
@@ -689,35 +582,29 @@ def bulk_generate_articles(
             text_model=text_model,
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except HTTPException:
+        raise HttpError(400, str(e))
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Bulk article generation failed: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Bulk article generation failed: {str(e)}",
-        )
+        raise HttpError(500, f"Bulk article generation failed: {str(e)}")
 
 
-@router.put("/articles/{article_id}")
 def update_article(
     article_id: str,
     request: CreateArticleRequest,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Update an existing article (full update)."""
     try:
         articles_db = deps.articles_db
         if article_id not in articles_db:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Article with ID {article_id} not found",
-            )
+            raise HttpError(404, f"Article with ID {article_id} not found")
         article = articles_db[article_id]
         ag = deps.article_generator
         if not ag:
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Article generator not available")
+            raise HttpError(500, "Article generator not available")
         if request.context is not None:
             article["context"] = request.context
         if request.prompt is not None:
@@ -742,34 +629,28 @@ def update_article(
         article["updated_at"] = datetime.now().isoformat()
         logger.info(f"Article {article_id} updated successfully")
         return {"message": "Article updated successfully", "article": article}
-    except HTTPException:
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to update article {article_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to update article: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to update article: {str(e)}")
 
 
-@router.patch("/articles/{article_id}")
 def partial_update_article(
     article_id: str,
     request: PartialUpdateRequest,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Partially update an existing article."""
     try:
         articles_db = deps.articles_db
         if article_id not in articles_db:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Article with ID {article_id} not found",
-            )
+            raise HttpError(404, f"Article with ID {article_id} not found")
         article = articles_db[article_id]
         ag = deps.article_generator
         if not ag:
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Article generator not available")
+            raise HttpError(500, "Article generator not available")
         if request.context is not None:
             article["context"] = request.context
         if request.prompt is not None:
@@ -794,67 +675,46 @@ def partial_update_article(
         article["updated_at"] = datetime.now().isoformat()
         logger.info(f"Article {article_id} partially updated successfully")
         return {"message": "Article partially updated successfully", "article": article}
-    except HTTPException:
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to partially update article {article_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to partially update article: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to partially update article: {str(e)}")
 
 
-@router.patch("/article/{article_id}/bullet-points")
 def generate_article_bullet_points(
     article_id: int,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Generate and save bullet points for an existing article."""
     db = deps.database
     if not db:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database not available",
-        )
+        raise HttpError(500, "Database not available")
     article = db.get_article_by_id(article_id)
     if not article:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Article {article_id} not found",
-        )
+        raise HttpError(404, f"Article {article_id} not found")
     journalist = AureliusStone()
     result = journalist.generate_bullet_points(
         article["content"], youtube_id=article.get("youtube_id")
     )
     if result.get("error"):
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=result["error"],
-        )
+        raise HttpError(500, result["error"])
     success = db.update_article_bullet_points(article_id, result["bullet_points"])
     if not success:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to update article",
-        )
+        raise HttpError(500, "Failed to update article")
     return {"article_id": article_id, "bullet_points": result["bullet_points"]}
 
 
-@router.post("/bullet-points/generate/batch/{amount_of_articles}")
 def generate_all_bullet_points(
     amount_of_articles: int,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Generate bullet points for all articles that don't have them."""
     if not deps.database:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database not available",
-        )
+        raise HttpError(500, "Database not available")
     pipeline = deps.pipeline_service
     if not pipeline:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Pipeline service not available",
-        )
+        raise HttpError(500, "Pipeline service not available")
     return pipeline.run_bullet_points_batch(amount_of_articles)

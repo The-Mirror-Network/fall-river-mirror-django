@@ -8,6 +8,6 @@ router = Router(tags=["journalist"])
 
 @router.get("/journalist/{journalist_name}")
 def journalist_profile(request, journalist_name: Journalist):
-    from app.routers.journalist import get_journalist_profile
+    from api.routes.journalist import get_journalist_profile
 
     return call_handler(get_journalist_profile, journalist_name=journalist_name)

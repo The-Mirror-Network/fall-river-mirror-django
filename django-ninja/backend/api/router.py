@@ -252,7 +252,7 @@ def list_article_pages(
 def articles_count(request):
     """Pipeline article-count (must be registered before ``/articles/{slug}``)."""
     from api.ops.bridge import call_handler
-    from app.routers.articles import get_article_count
+    from api.routes.articles import get_article_count
 
     return call_handler(get_article_count)
 

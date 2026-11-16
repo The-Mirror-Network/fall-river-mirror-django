@@ -13,22 +13,12 @@ For **`fr-mirror-ai`** and **`caddy`**, Compose loads **`.env`** then **`.env.pr
 Used by `docker-compose.yml` for API and Caddy port mapping.
 
 ```bash
-API_PORT=3004
+DJANGO_API_PORT=8005
 ```
 
-The compose file defines the Docker network as **`fr-mirror-bridge`**; a `network=...` line in older samples is not used by this compose file.
+Newspaper and pipeline HTTP is Django Ninja at `http://localhost:8005/api/`. The compose file defines the Docker network as **`fr-mirror-bridge`**; a `network=...` line in older samples is not used by this compose file.
 
-### `fr-mirror-ai` uvicorn reload (dev vs prod)
-
-By default **`UVICORN_RELOAD` is off** (`0`): production runs plain uvicorn with no file watcher.
-
-For local development with hot reload, add to **`.env` only** (not production):
-
-```bash
-UVICORN_RELOAD=1
-```
-
-Logs are written to **`/tmp/fr-mirror-app.log`** inside the container (override with `APP_LOG_PATH`) so file logging does not trigger reload loops under `/code`.
+`fr-mirror-ai` is the worker image used for tools such as `yt-dlp`. It does not serve HTTP. Logs from pipeline code that runs in that image go to **`/tmp/fr-mirror-app.log`** (override with `APP_LOG_PATH`).
 
 ---
 
@@ -143,7 +133,7 @@ docker compose --profile dev up -d fr-mirror-ai
 docker compose --profile dev exec fr-mirror-ai python -m yt_dlp --version
 ```
 
-(`README.md` may mention older service names; the compose service for the FastAPI app is **`fr-mirror-ai`**.)
+(`fr-mirror-ai` is the worker image, not the HTTP API. The HTTP API is the `django-ninja-api` service.)
 
 ---
 
@@ -157,18 +147,10 @@ docker compose --profile dev exec fr-mirror-ai python -m yt_dlp --version
 
 ## How `DEFAULT_YOUTUBE_CHANNEL_URL` works
 
-Bulk transcript fetch can rely on the default channel:
+Bulk transcript fetch uses that default channel:
 
 ```bash
-curl -X POST "http://localhost:${API_PORT}/transcript/fetch/25"
-```
-
-Override per request:
-
-```bash
-curl -X POST "http://localhost:${API_PORT}/transcript/fetch/25" \
-  -H "Content-Type: application/json" \
-  -d '{"channel_url": "https://www.youtube.com/@DifferentChannel"}'
+curl -X POST "http://localhost:8005/api/transcript/fetch/25"
 ```
 
 ---

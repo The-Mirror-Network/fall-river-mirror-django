@@ -12,7 +12,7 @@ def editor_fact_check(
     youtube_id: str,
     provider: TextLLMProvider = TextLLMProvider.XAI,
 ):
-    from app.routers.editor import fact_check_article_by_youtube
+    from api.routes.editor import fact_check_article_by_youtube
 
     return call_handler(
         fact_check_article_by_youtube,

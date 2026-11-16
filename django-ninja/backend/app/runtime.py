@@ -1,4 +1,4 @@
-"""Shared pipeline services for Django Ninja HTTP (and leftover FastAPI).
+"""Shared pipeline services for Django Ninja HTTP.
 
 A pipeline write goes to the same Postgres the newspaper reads. Construct
 once per process via :func:`get_runtime`.

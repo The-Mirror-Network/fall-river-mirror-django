@@ -216,14 +216,13 @@ Both modes use the same [`docker-compose.yml`](docker-compose.yml); pass `--prof
   - `snippet_text_model` (artist snippet summarizer)
   - `image_model`
 
-Additional routes (sync, pipeline, images, dedupe, editors, etc.) exist in the running app; see **Swagger UI** at `/docs` for the full list. The [Application architecture](#application-architecture) section summarizes how the FastAPI app is layered (`main.py`, routers, services, dependencies).
+Additional routes (pipeline, images, dedupe, editors, and so on) are on the Django API. See **`/api/docs`**. The [Application architecture](#application-architecture) section summarizes handlers, services, and dependencies.
 
 ## API documentation
 
-Once your server is running, you can access (host port comes from **`API_PORT`** in `.env`; **`3004`** is the default used in [`docker-compose.yml`](docker-compose.yml) / [`CONFIGURATION.md`](CONFIGURATION.md)):
+Once the Django API is running (host port **`DJANGO_API_PORT`**, default **8005**):
 
-- **Interactive API docs**: `http://localhost:3004/docs` (Swagger UI)
-- **Alternative docs**: `http://localhost:3004/redoc` (ReDoc)
+- **Interactive API docs**: `http://localhost:8005/api/docs`
 
 ## Database
 
@@ -391,34 +390,31 @@ erDiagram
 
 ## Application architecture
 
-The HTTP API is split into **domain routers** under [`app/routers/`](app/routers/), a thin **[`app/main.py`](app/main.py)** entrypoint that wires the app, and **services** under [`app/services/`](app/services/) for orchestration (pipeline, images). Route handlers obtain shared objects through **`AppDependencies`** ([`app/dependencies.py`](app/dependencies.py)), which reads from `request.app.state` populated at startup in `main.py`. A compact mirror of this section lives in [`docs/http-api-architecture.md`](docs/http-api-architecture.md).
+The HTTP API is Django Ninja. Domain handlers live under [`api/routes/`](django-ninja/backend/api/routes/), [`api/ops/`](django-ninja/backend/api/ops/) mounts them, and **services** under [`app/services/`](django-ninja/backend/app/services/) run the pipeline and image work. Handlers receive shared objects through **`AppDependencies`** ([`app/dependencies.py`](django-ninja/backend/app/dependencies.py)), built from [`app/runtime.py`](django-ninja/backend/app/runtime.py). A compact mirror of this section lives in [`docs/http-api-architecture.md`](docs/http-api-architecture.md).
 
 ### Layers (overview)
 
-- **`main.py`** — Constructs `FastAPI`, configures logging and middleware (request logging for selected paths, optional docs protection), opens the database, runs enum sync (`DatabaseSync`), seeds journalist rows (`JournalistManager`), builds `TranscriptManager` / `ArticleGenerator`, instantiates **`PipelineService`** and **`ImageService`**, attaches them to **`app.state`**, registers routers with `include_router`, and logs DB row counts on startup.
-- **`app/dependencies.AppDependencies`** — Injected via `Depends(AppDependencies)` in routers; exposes `database`, `transcript_manager`, `article_generator`, `journalist_manager`, `articles_db`, `pipeline_service`, and `image_service`.
-- **`app/routers/`** — One module per area; each defines an `APIRouter` with routes for that domain.
-- **`app/services/`** — Longer workflows reused from multiple routers (e.g. pipeline run, image generation helpers).
+- **`app/runtime.py`** — Opens the database, builds managers, and instantiates **`PipelineService`** and **`ImageService`** once per process.
+- **`app/dependencies.AppDependencies`** — Exposes `database`, `transcript_manager`, `article_generator`, `journalist_manager`, `articles_db`, `pipeline_service`, and `image_service` from that runtime.
+- **`api/routes/`** — One module per area. Django Ninja calls these functions.
+- **`app/services/`** — Longer workflows reused from multiple handlers (pipeline run, image generation).
 
 ### Layer diagram
 
 ```mermaid
 flowchart LR
-  subgraph main [main.py]
-    App[FastAPI app]
-    Init[DB enum sync journalists managers]
-    Mount[include_router x 10]
+  subgraph http [Django Ninja]
+    Ops[api/ops]
   end
-  subgraph state [app.state]
-    Shared[database transcript_manager article_generator journalist_manager articles_db]
+  subgraph runtime [app/runtime.py]
+    Shared[database transcript_manager article_generator]
     PipelineService[pipeline_service]
     ImageService[image_service]
   end
   subgraph di [dependencies.py]
     AD[AppDependencies]
   end
-  subgraph routers [app/routers/]
-    Health[health]
+  subgraph routers [api/routes/]
     Transcripts[transcripts]
     Articles[articles]
     Images[images]
@@ -428,12 +424,9 @@ flowchart LR
     Crawler[crawler]
     Editor[editor]
   end
-  App --> Init
-  Init --> state
-  App --> Mount
-  Mount --> routers
+  Ops --> routers
   routers --> AD
-  AD --> state
+  AD --> runtime
   Pipeline --> PipelineService
   PipelineService --> ImageService
   Images --> ImageService
@@ -443,7 +436,6 @@ flowchart LR
 
 | Router module | Responsibility |
 |---------------|----------------|
-| **`health`** | `GET /` health check |
 | **`transcripts`** | Transcript fetch/delete/bulk fetch, list without articles, counts, **`GET /transcripts/pending/{journalist}`** |
 | **`articles`** | Article CRUD (SQLite + selective use of in-memory `articles_db`), generation, bullet points, dedupe utilities, title cleanup |
 | **`images`** | Image/art generation, fetch, delete, regenerate, duplicate cleanup |
@@ -455,12 +447,12 @@ flowchart LR
 
 ### Dependency injection and tests
 
-Integration tests override **`AppDependencies`** on the FastAPI app so each request receives an in-memory database and mocks for external APIs. See [`tests/conftest.py`](tests/conftest.py) (`client` fixture and `_make_test_deps`).
+Integration tests patch the Django dependency lookup so each request receives an in-memory database and mocks for external APIs. See [`tests/conftest.py`](tests/conftest.py) (`client` fixture and `_make_test_deps`).
 
 ### Where to extend
 
-- **New or changed HTTP routes** — Add handlers to the matching file under [`app/routers/`](app/routers/) (or add a new router module and `include_router` it from [`app/main.py`](app/main.py)).
-- **Multi-step workflows** — Prefer [`app/services/`](app/services/) and inject the service through `AppDependencies` / `app.state`.
+- **New or changed HTTP routes** — Add the handler under [`api/routes/`](django-ninja/backend/api/routes/) and mount it from [`api/ops/`](django-ninja/backend/api/ops/).
+- **Multi-step workflows** — Prefer [`app/services/`](django-ninja/backend/app/services/) and expose the service through `AppDependencies`.
 - **Schema and persistence** — [`app/data/create_database.py`](app/data/create_database.py) and related data modules.
 
 ### Notes
@@ -586,9 +578,8 @@ class NewJournalist(BaseJournalist):
 
 ```
 app/
-├── main.py                          # FastAPI app factory: startup wiring, middleware, app.state, router includes
-├── dependencies.py                  # AppDependencies — Depends(...) for routers (reads app.state)
-├── routers/                         # Domain APIRouter modules (health, transcripts, articles, …)
+├── runtime.py                       # Process-wide database, managers, pipeline, and image services
+├── dependencies.py                  # AppDependencies — service lookup for route handlers
 ├── services/                        # PipelineService, ImageService
 ├── data/
 │   ├── create_database.py           # Database management
@@ -646,10 +637,10 @@ Install test dependencies first if needed: `pip install -r requirements.txt` (py
 
 #### How the tests work
 
-- **Dependency overrides:** Route handlers use `Depends(AppDependencies)` ([`app/dependencies.py`](app/dependencies.py)). In tests, **`AppDependencies`** is overridden so every request gets a **test double**: an in-memory SQLite database plus mocks for external services (YouTube, and so on). No production DB or APIs are touched. See [`tests/conftest.py`](tests/conftest.py) for the `client` fixture and `_make_test_deps`.
+- **Dependency overrides:** Route handlers take an `AppDependencies` argument ([`app/dependencies.py`](django-ninja/backend/app/dependencies.py)). In tests, that lookup is patched so every request gets a **test double**: an in-memory SQLite database plus mocks for external services (YouTube, and so on). No production DB or APIs are touched. See [`tests/conftest.py`](tests/conftest.py) for the `client` fixture and `_make_test_deps`.
 - **Layers:**
   - **Unit tests** (`tests/unit/`) exercise one class or module in isolation with mocks (e.g. `TranscriptManager` with a fake DB and patched YouTube API).
-  - **API integration tests** (`tests/integration/api/`) call routes via FastAPI’s `TestClient` using the overridden deps; they assert status codes and response shape.
+  - **API integration tests** (`tests/integration/api/`) call the Django API with patched dependencies; they assert status codes and response shape.
   - **Database integration tests** (`tests/integration/database/`) use an in-memory `Database` instance and assert schema and CRUD against the current production schema.
 - **In-memory DB:** All test databases use `Database(":memory:")`, so nothing is written to disk and runs stay fast.
 - When something fails, the failing test name and file usually narrow it down: a unit test points at the class under test; an API test points at the route or the test double’s configuration.
@@ -658,9 +649,9 @@ Install test dependencies first if needed: `pip install -r requirements.txt` (py
 
 ### Adding new endpoints
 
-1. Add the route handler to the appropriate module under [`app/routers/`](app/routers/) (or create a new router and `include_router` it from [`app/main.py`](app/main.py)).
-2. Use `Depends(AppDependencies)` to access database, managers, and services unless the handler is trivial.
-3. Put multi-step workflows in [`app/services/`](app/services/) when more than one router might need them; wire the service on `app.state` in `main.py` and expose it from `AppDependencies` if needed.
+1. Add the route handler under [`api/routes/`](django-ninja/backend/api/routes/) and mount it from [`api/ops/`](django-ninja/backend/api/ops/).
+2. Take `deps: AppDependencies` so the handler can reach the database, managers, and services.
+3. Put multi-step workflows in [`app/services/`](django-ninja/backend/app/services/) when more than one handler might need them, and expose the service from `AppDependencies`.
 4. Add database methods in [`app/data/`](app/data/) as appropriate and update documentation.
 
 ### Database operations
@@ -692,29 +683,24 @@ You can test the endpoints using:
 - **Browser**: Direct URL access for GET endpoints
 - **curl**: Command-line testing
 - **Python requests**: Programmatic testing
-- **Swagger UI**: Interactive testing at `/docs`
+- **Swagger UI**: Interactive testing at `http://localhost:8005/api/docs`
 
 ### Example API calls
 
 ```bash
 # Generate an article
-curl -X POST "http://localhost:3004/article/generate/FRJ1/professional/news/VjaU4DAxP6s"
+curl -X POST "http://localhost:8005/api/article/generate/FRJ1/professional/news/VjaU4DAxP6s"
 
 # Get a transcript (will cache automatically)
-curl "http://localhost:3004/transcript/fetch/VjaU4DAxP6s"
+curl "http://localhost:8005/api/transcript/fetch/VjaU4DAxP6s"
 
 # Preview-generate (requires cached transcript — see fetch above; JSON only, not persisted)
-curl -X POST "http://localhost:3004/article/create/preview?youtube_id=VjaU4DAxP6s&journalist=FR_J1"
+curl -X POST "http://localhost:8005/api/article/create/preview?youtube_id=VjaU4DAxP6s&journalist=FR_J1"
 ```
 
 ### Debugging tips
 
-**When endpoints won't load**: Use the server reload command above with `--log-level debug` to see detailed Python errors and stack traces that can help identify issues.
-
-```text
-uvicorn app.main:app --host 0.0.0.0 --port 80 --reload --log-level debug \
-  --reload-exclude "logs/*" --reload-exclude "*.log"
-```
+**When endpoints won't load**: Read the `django-ninja-api` container logs. Django's dev server reloads on save and prints the traceback there.
 
 ### Per-video pipeline logs & metrics
 

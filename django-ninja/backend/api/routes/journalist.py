@@ -1,23 +1,23 @@
 """Journalist profile endpoint."""
 
+from ninja.errors import HttpError
+
 import logging
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.dependencies import AppDependencies
 from app.data.enum_classes import Journalist
 from app.agent_kit.agents.journalists.aurelius_stone import AureliusStone
 from app.agent_kit.agents.journalists.fr_j1 import FRJ1
 
-router = APIRouter(tags=["journalist"])
 logger = logging.getLogger(__name__)
 
 
-@router.get("/journalist/{journalist_name}")
 def get_journalist_profile(
     journalist_name: Journalist,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Get complete profile information for a specific journalist."""
     try:
@@ -28,10 +28,7 @@ def get_journalist_profile(
         journalist_class = journalist_classes.get(journalist_name)
         if not journalist_class:
             available_journalists = [j.value for j in Journalist]
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Journalist '{journalist_name.value}' not found. Available journalists: {available_journalists}",
-            )
+            raise HttpError(404, f"Journalist '{journalist_name.value}' not found. Available journalists: {available_journalists}")
         journalist = journalist_class()
         profile = journalist.get_full_profile()
         profile.update({
@@ -62,11 +59,8 @@ def get_journalist_profile(
             })
         logger.info(f"Retrieved complete profile for {journalist.FULL_NAME}")
         return profile
-    except HTTPException:
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to retrieve journalist profile: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to retrieve journalist profile: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to retrieve journalist profile: {str(e)}")

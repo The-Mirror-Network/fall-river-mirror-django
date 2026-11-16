@@ -34,7 +34,7 @@ def pipeline_run(
     image_model: Optional[ImageModel] = ImageModel.GPT_IMAGE_1,
     snippet_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_FLASH,
 ):
-    from app.routers.pipeline import run_data_pipeline
+    from api.routes.pipeline import run_data_pipeline
 
     return call_handler(
         run_data_pipeline,
@@ -65,7 +65,7 @@ def pipeline_regenerate(
     extractor_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
     journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
 ):
-    from app.routers.pipeline import regenerate_articles_from_anchors
+    from api.routes.pipeline import regenerate_articles_from_anchors
 
     return call_handler(
         regenerate_articles_from_anchors,

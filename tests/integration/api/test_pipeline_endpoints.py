@@ -1,12 +1,10 @@
 """Integration tests for pipeline endpoint model controls and aliases."""
 
 from types import SimpleNamespace
-
-from fastapi.testclient import TestClient
+from urllib.parse import urlencode
 
 from app.data.enum_classes import ImageModel, TextModel
-from app.dependencies import AppDependencies
-from app.main import app
+from tests.api_client import django_client_with_deps
 
 
 class StubPipelineService:
@@ -118,9 +116,9 @@ class StubPipelineService:
         }
 
 
-def _build_test_client(pipeline_service: StubPipelineService) -> TestClient:
-    def get_test_deps(_request=None):
-        return SimpleNamespace(
+def _build_test_client(pipeline_service: StubPipelineService):
+    return django_client_with_deps(
+        SimpleNamespace(
             database=object(),
             transcript_manager=None,
             article_generator=None,
@@ -129,13 +127,7 @@ def _build_test_client(pipeline_service: StubPipelineService) -> TestClient:
             pipeline_service=pipeline_service,
             image_service=None,
         )
-
-    app.dependency_overrides[AppDependencies] = get_test_deps
-    return TestClient(app, raise_server_exceptions=False)
-
-
-def _clear_dependency_overrides() -> None:
-    app.dependency_overrides.clear()
+    )
 
 
 def test_pipeline_run_routes_explicit_models() -> None:
@@ -143,17 +135,18 @@ def test_pipeline_run_routes_explicit_models() -> None:
     stub = StubPipelineService()
     with _build_test_client(stub) as client:
         response = client.post(
-            "/pipeline/run",
-            params={
-                "amount": 1,
-                "queue_mode": "Skip Whisper",
-                "journalist_text_model": TextModel.CLAUDE_HAIKU_4_5.value,
-                "image_model": ImageModel.GROK.value,
-                "extractor_text_model": TextModel.GEMINI_2_5_FLASH.value,
-                "snippet_text_model": TextModel.CLAUDE_HAIKU_4_5.value,
-            },
+            "/api/pipeline/run?"
+            + urlencode(
+                {
+                    "amount": 1,
+                    "queue_mode": "Skip Whisper",
+                    "journalist_text_model": TextModel.CLAUDE_HAIKU_4_5.value,
+                    "image_model": ImageModel.GROK.value,
+                    "extractor_text_model": TextModel.GEMINI_2_5_FLASH.value,
+                    "snippet_text_model": TextModel.CLAUDE_HAIKU_4_5.value,
+                }
+            )
         )
-    _clear_dependency_overrides()
 
     assert response.status_code == 200
     payload = response.json()
@@ -172,13 +165,7 @@ def test_pipeline_run_uses_default_models_and_queue_mode() -> None:
     """Pipeline defaults match the documented endpoint contract."""
     stub = StubPipelineService()
     with _build_test_client(stub) as client:
-        response = client.post(
-            "/pipeline/run",
-            params={
-                "amount": 1,
-            },
-        )
-    _clear_dependency_overrides()
+        response = client.post("/api/pipeline/run?" + urlencode({"amount": 1}))
 
     assert response.status_code == 200
     payload = response.json()
@@ -208,12 +195,12 @@ def test_pipeline_openapi_hides_legacy_model_alias_params() -> None:
     """OpenAPI no longer documents legacy model aliases."""
     stub = StubPipelineService()
     with _build_test_client(stub) as client:
-        response = client.get("/openapi.json")
-    _clear_dependency_overrides()
+        response = client.get("/api/openapi.json")
 
     assert response.status_code == 200
     openapi = response.json()
-    params = openapi["paths"]["/pipeline/run"]["post"]["parameters"]
+    path_item = openapi["paths"].get("/pipeline/run") or openapi["paths"]["/api/pipeline/run"]
+    params = path_item["post"]["parameters"]
     param_names = {param["name"] for param in params}
     assert "text_model" not in param_names
     assert "model" not in param_names

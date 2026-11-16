@@ -15,7 +15,7 @@ def extract_anchors_route(
     extractor: Extractor = Extractor.GEMMA_NYE,
     extractor_text_model: Optional[TextModel] = None,
 ):
-    from app.routers.extractions import extract_anchors
+    from api.routes.extractions import extract_anchors
 
     return call_handler(
         extract_anchors,

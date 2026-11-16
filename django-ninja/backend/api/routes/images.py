@@ -1,41 +1,35 @@
 """Image and art endpoints: generate, get, delete, regenerate, cleanup."""
 
+from ninja.errors import HttpError
+from django.http import HttpResponse
+
 import logging
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import Response
 
 from app.dependencies import AppDependencies
 from app.data.enum_classes import Artist, ImageModel, TextModel, resolve_text_model
 from app.agent_kit.agents.artists.spectra_veritas import SpectraVeritas
 from app.agent_kit.agents.artists.fra1 import FRA1
 
-router = APIRouter(tags=["images"])
 logger = logging.getLogger(__name__)
 
 
-@router.post("/image/generate/batch/{artist_name}/{amount}")
 def bulk_generate_images(
     amount: int,
     artist_name: Artist = Artist.SPECTRA_VERITAS,
     model: ImageModel = ImageModel.GPT_IMAGE_1,
     snippet_text_model: Optional[TextModel] = None,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Bulk generate images for articles that have bullet points but no existing art."""
     try:
         if not deps.database:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not available",
-            )
+            raise HttpError(500, "Database not available")
         pipeline = deps.pipeline_service
         if not pipeline:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Pipeline service not available",
-            )
+            raise HttpError(500, "Pipeline service not available")
         logger.info(
             f"Starting bulk image generation: {amount} images, "
             f"artist={artist_name.value}, model={model.value}"
@@ -47,47 +41,35 @@ def bulk_generate_images(
             snippet_text_model=snippet_text_model,
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except HTTPException:
+        raise HttpError(400, str(e))
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Bulk image generation failed: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Bulk image generation failed: {str(e)}",
-        )
+        raise HttpError(500, f"Bulk image generation failed: {str(e)}")
 
 
-@router.post("/image/generate/{artist_name}/{article_id}")
 def generate_image(
     artist_name: Artist,
     article_id: int,
     model: ImageModel = ImageModel.GPT_IMAGE_1,
     snippet_text_model: Optional[TextModel] = None,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Generate an image for an article using the specified artist and model."""
     artist_classes = {Artist.SPECTRA_VERITAS: SpectraVeritas, Artist.FRA1: FRA1}
     artist_class = artist_classes.get(artist_name)
     if not artist_class:
         available_artists = [a.value for a in Artist]
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Artist '{artist_name.value}' not found. Available artists: {available_artists}",
-        )
+        raise HttpError(404, f"Artist '{artist_name.value}' not found. Available artists: {available_artists}")
     db = deps.database
     image_svc = deps.image_service
     if not db or not image_svc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database or image service not available",
-        )
+        raise HttpError(500, "Database or image service not available")
     article = db.get_article_by_id(article_id)
     if not article:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Article with ID {article_id} not found",
-        )
+        raise HttpError(404, f"Article with ID {article_id} not found")
     cursor = db.cursor
     cursor.execute("SELECT id FROM art WHERE article_id = ?", (article_id,))
     existing_art = cursor.fetchone()
@@ -134,134 +116,95 @@ def generate_image(
                 model=model.value,
             )
             image_result["art_id"] = art_id
-        except HTTPException as e:
-            image_result["error"] = e.detail
+        except HttpError as e:
+            image_result["error"] = e.message
     return image_result
 
 
-@router.get("/image/{art_id}")
 def get_art_image(
     art_id: int,
-    deps: AppDependencies = Depends(AppDependencies),
-) -> Response:
+    *,
+    deps: AppDependencies,
+) -> HttpResponse:
     """Serve the image for an art record."""
     db = deps.database
     if not db:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database not available",
-        )
+        raise HttpError(500, "Database not available")
     art = db.get_art_by_id(art_id)
     if not art or not art.get("image_data"):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Image for art ID {art_id} not found",
-        )
-    return Response(content=art["image_data"], media_type="image/png")
+        raise HttpError(404, f"Image for art ID {art_id} not found")
+    return HttpResponse(art["image_data"], content_type="image/png")
 
 
-@router.delete("/image/delete/{art_id}")
 def delete_art_endpoint(
     art_id: int,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Delete an art record by its ID."""
     try:
         db = deps.database
         if not db:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not available",
-            )
+            raise HttpError(500, "Database not available")
         success = db.delete_art_by_id(art_id)
         if success:
             logger.info(f"Successfully deleted art with ID {art_id}")
             return {"success": True, "message": f"Art with ID {art_id} deleted successfully", "art_id": art_id}
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Art with ID {art_id} not found",
-        )
-    except HTTPException:
+        raise HttpError(404, f"Art with ID {art_id} not found")
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to delete art {art_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to delete art: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to delete art: {str(e)}")
 
 
-@router.delete("/art/delete-all")
 def delete_all_art_endpoint(
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Delete ALL art records from the database."""
     try:
         db = deps.database
         if not db:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not available",
-            )
+            raise HttpError(500, "Database not available")
         deleted_count = db.delete_all_art()
         logger.info(f"Deleted all art: {deleted_count} records")
         return {"success": True, "message": "Successfully deleted all art records", "deleted_count": deleted_count}
     except Exception as e:
         logger.error(f"Failed to delete all art: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to delete all art: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to delete all art: {str(e)}")
 
 
-@router.patch("/image/{art_id}/regenerate")
 def regenerate_art_image(
     art_id: int,
     artist_name: Artist = Artist.SPECTRA_VERITAS,
     model: ImageModel = ImageModel.GPT_IMAGE_1,
     snippet_text_model: Optional[TextModel] = None,
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Regenerate the image for an existing art record."""
     try:
         db = deps.database
         image_svc = deps.image_service
         if not db or not image_svc:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not available",
-            )
+            raise HttpError(500, "Database not available")
         art = db.get_art_by_id(art_id)
         if not art:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Art with ID {art_id} not found",
-            )
+            raise HttpError(404, f"Art with ID {art_id} not found")
         article_id = art.get("article_id")
         if not article_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Art {art_id} has no linked article",
-            )
+            raise HttpError(400, f"Art {art_id} has no linked article")
         article = db.get_article_by_id(article_id)
         if not article:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Linked article {article_id} not found",
-            )
+            raise HttpError(404, f"Linked article {article_id} not found")
         bullet_points = article.get("bullet_points")
         if not bullet_points:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Article {article_id} has no bullet points. Generate bullet points first using PATCH /article/{article_id}/bullet-points",
-            )
+            raise HttpError(400, f"Article {article_id} has no bullet points. Generate bullet points first using PATCH /article/{article_id}/bullet-points")
         artist_classes = {Artist.SPECTRA_VERITAS: SpectraVeritas, Artist.FRA1: FRA1}
         artist_class = artist_classes.get(artist_name)
         if not artist_class:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Artist '{artist_name.value}' not implemented",
-            )
+            raise HttpError(400, f"Artist '{artist_name.value}' not implemented")
         artist_instance = artist_class()
         snippet_provider = None
         snippet_model = None
@@ -276,15 +219,9 @@ def regenerate_art_image(
             snippet_model=snippet_model,
         )
         if image_result.get("error"):
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Image generation failed: {image_result['error']}",
-            )
+            raise HttpError(500, f"Image generation failed: {image_result['error']}")
         if not image_result.get("image_url"):
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="No image URL returned from generation",
-            )
+            raise HttpError(500, "No image URL returned from generation")
         image_data = image_svc.decode_url(image_result["image_url"])
         success = db.update_art_image(
             art_id=art_id,
@@ -295,10 +232,7 @@ def regenerate_art_image(
             model=model.value,
         )
         if not success:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to update art record",
-            )
+            raise HttpError(500, "Failed to update art record")
         logger.info(f"Successfully regenerated image for art ID {art_id}")
         return {
             "success": True,
@@ -310,28 +244,22 @@ def regenerate_art_image(
             "aesthetic": image_result.get("aesthetic"),
             "prompt_used": image_result["prompt_used"],
         }
-    except HTTPException:
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to regenerate art image {art_id}: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to regenerate art image: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to regenerate art image: {str(e)}")
 
 
-@router.delete("/art/cleanup-duplicates")
 def cleanup_duplicate_art(
-    deps: AppDependencies = Depends(AppDependencies),
+    *,
+    deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Find and delete duplicate art records for articles. Keeps the oldest per article."""
     try:
         db = deps.database
         if not db:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Database not available",
-            )
+            raise HttpError(500, "Database not available")
         cursor = db.cursor
         cursor.execute(
             """SELECT article_id, COUNT(*) as count
@@ -372,11 +300,8 @@ def cleanup_duplicate_art(
             "total_deleted": len(deleted_art_ids),
             "deleted_art_ids": deleted_art_ids,
         }
-    except HTTPException:
+    except HttpError:
         raise
     except Exception as e:
         logger.error(f"Failed to cleanup duplicate art: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to cleanup duplicate art: {str(e)}",
-        )
+        raise HttpError(500, f"Failed to cleanup duplicate art: {str(e)}")

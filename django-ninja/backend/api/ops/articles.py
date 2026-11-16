@@ -18,28 +18,28 @@ router = Router(tags=["articles"])
 
 @router.post("/articles/strip-h1-tags")
 def articles_strip_h1(request):
-    from app.routers.articles import strip_h1_tags_from_articles
+    from api.routes.articles import strip_h1_tags_from_articles
 
     return call_handler(strip_h1_tags_from_articles)
 
 
 @router.post("/articles/strip-fall-river-from-titles")
 def articles_strip_fall_river(request):
-    from app.routers.articles import strip_fall_river_from_titles
+    from api.routes.articles import strip_fall_river_from_titles
 
     return call_handler(strip_fall_river_from_titles)
 
 
 @router.delete("/article/{article_id}")
 def article_delete(request, article_id: int):
-    from app.routers.articles import delete_article_endpoint
+    from api.routes.articles import delete_article_endpoint
 
     return call_handler(delete_article_endpoint, article_id=article_id)
 
 
 @router.delete("/articles/remove-duplicate-per-transcript")
 def articles_remove_duplicates(request):
-    from app.routers.articles import remove_duplicate_articles_per_transcript
+    from api.routes.articles import remove_duplicate_articles_per_transcript
 
     return call_handler(remove_duplicate_articles_per_transcript)
 
@@ -53,7 +53,7 @@ def article_generate(
     youtube_id: str,
     text_model: Optional[TextModel] = None,
 ):
-    from app.routers.articles import generate_article_from_strings
+    from api.routes.articles import generate_article_from_strings
 
     return call_handler(
         generate_article_from_strings,
@@ -77,7 +77,7 @@ def article_preview(
     extractor_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
     journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
 ):
-    from app.routers.articles import preview_article
+    from api.routes.articles import preview_article
 
     return call_handler(
         preview_article,
@@ -101,7 +101,7 @@ def article_write_bulk(
     article_type: ArticleType = ArticleType.SEQUENTIAL_NEWS,
     text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
 ):
-    from app.routers.articles import bulk_generate_articles
+    from api.routes.articles import bulk_generate_articles
 
     return call_handler(
         bulk_generate_articles,
@@ -115,27 +115,27 @@ def article_write_bulk(
 
 @router.put("/articles/{article_id}")
 def article_update(request, article_id: str, payload: CreateArticleRequest):
-    from app.routers.articles import update_article
+    from api.routes.articles import update_article
 
     return call_handler(update_article, article_id=article_id, request=payload)
 
 
 @router.patch("/articles/{article_id}")
 def article_partial_update(request, article_id: str, payload: PartialUpdateRequest):
-    from app.routers.articles import partial_update_article
+    from api.routes.articles import partial_update_article
 
     return call_handler(partial_update_article, article_id=article_id, request=payload)
 
 
 @router.patch("/article/{article_id}/bullet-points")
 def article_bullet_points(request, article_id: int):
-    from app.routers.articles import generate_article_bullet_points
+    from api.routes.articles import generate_article_bullet_points
 
     return call_handler(generate_article_bullet_points, article_id=article_id)
 
 
 @router.post("/bullet-points/generate/batch/{amount_of_articles}")
 def article_bullet_points_batch(request, amount_of_articles: int):
-    from app.routers.articles import generate_all_bullet_points
+    from api.routes.articles import generate_all_bullet_points
 
     return call_handler(generate_all_bullet_points, amount_of_articles=amount_of_articles)
