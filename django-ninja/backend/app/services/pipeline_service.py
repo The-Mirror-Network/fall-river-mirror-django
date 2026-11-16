@@ -436,7 +436,6 @@ class PipelineService:
         self,
         channel_url: str,
         limit: int,
-        skip_youtube_ids_on_wp: Optional[Set[str]] = None,
     ) -> Dict[str, Any]:
         """Scrape a YouTube channel and add new videos to ``video_queue``.
 
@@ -450,8 +449,6 @@ class PipelineService:
             channel_url: Full YouTube channel URL (e.g.
                 ``https://www.youtube.com/@SomeChannel``).
             limit: Maximum number of new videos to add to the queue.
-            skip_youtube_ids_on_wp: YouTube IDs that are already published on
-                WordPress and should therefore never be queued.
 
         Returns:
             Dict with:
@@ -471,7 +468,6 @@ class PipelineService:
             results = queue_manager.queue_new_videos(
                 channel_url,
                 target_new_videos=limit,
-                skip_youtube_ids_on_wp=skip_youtube_ids_on_wp or set(),
             )
         return {
             "success": True,
@@ -484,7 +480,6 @@ class PipelineService:
         amount: int,
         auto_build: bool,
         channel_url: Optional[str] = None,
-        skip_youtube_ids_on_wp: Optional[Set[str]] = None,
         include_whisper_items: bool = True,
     ) -> Dict[str, Any]:
         """Fetch transcripts for queued videos and persist them to ``transcripts``.
@@ -517,8 +512,6 @@ class PipelineService:
                 matically scrape the channel for more videos before fetching.
             channel_url: Channel to scrape during auto-build.  Falls back to
                 the ``DEFAULT_YOUTUBE_CHANNEL_URL`` environment variable.
-            skip_youtube_ids_on_wp: IDs already on WordPress; any matching
-                queue entries are silently removed rather than fetched.
             include_whisper_items: When ``False``, only videos that have
                 native YouTube captions (``transcript_available=1``) are
                 processed.  Useful when Whisper quota is exhausted.
@@ -556,7 +549,6 @@ class PipelineService:
                 "transcripts_failed": 0,
                 "results": [],
             }
-        on_wp = skip_youtube_ids_on_wp or set()
         channel_url = channel_url or os.getenv("DEFAULT_YOUTUBE_CHANNEL_URL")
         cursor = db.cursor
         caption_eligible_clause = (
@@ -598,7 +590,6 @@ class PipelineService:
                     build_results = queue_manager.queue_new_videos(
                         channel_url,
                         target_new_videos=shortfall,
-                        skip_youtube_ids_on_wp=on_wp,
                     )
                 auto_build_added = build_results.get("newly_queued", 0)
                 logger.info("auto_build scrape finished: %s", build_results)
@@ -607,7 +598,6 @@ class PipelineService:
                     f"(target {shortfall}). "
                     f"Skipped — already transcribed: {build_results.get('already_exists', 0)}, "
                     f"already in queue: {build_results.get('already_in_queue', 0)}, "
-                    f"already on WordPress: {build_results.get('already_on_wordpress', 0)}, "
                     f"other skipped: {build_results.get('skipped', 0)}, "
                     f"failed: {build_results.get('failed', 0)}, "
                     f"discovered on channel: {build_results.get('total_discovered', 0)}."
@@ -668,16 +658,6 @@ class PipelineService:
                     "DELETE FROM video_queue WHERE youtube_id = ?", (youtube_id,)
                 )
                 db.conn.commit()
-                continue
-            if yid in on_wp:
-                cursor.execute("DELETE FROM video_queue WHERE youtube_id = ?", (yid,))
-                db.conn.commit()
-                logger.info(
-                    "Skipping %s - already on WordPress (removed from queue)", yid
-                )
-                _append_pipeline_debug(
-                    f"Skipped {yid} — already on WordPress, removed from queue."
-                )
                 continue
             if not include_whisper_items and not transcript_available:
                 skipped_whisper += 1

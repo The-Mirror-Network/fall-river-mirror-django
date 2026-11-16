@@ -3,7 +3,6 @@
         "ms-vscode-remote.vscode-remote-extensionpack",
         "ms-python.python",
         "ms-python.black-formatter",
-        "alexcvzz.vscode-sqlite",
-        "johnbillion.vscode-wordpress-hooks"
+        "alexcvzz.vscode-sqlite"
     ]
 }

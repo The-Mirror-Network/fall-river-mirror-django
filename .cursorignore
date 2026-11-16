@@ -1,6 +1,3 @@
-# WordPress — entire tree (core, plugins, uploads, themes, vendor, …)
-WordPress/
-
 # JS build output and dependencies
 node_modules/
 dist/

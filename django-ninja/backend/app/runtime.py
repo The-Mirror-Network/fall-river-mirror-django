@@ -34,7 +34,6 @@ def _build_runtime():
     from app.data.journalist_manager import JournalistManager
     from app.services.image_service import ImageService
     from app.services.pipeline_service import PipelineService
-    from app.services.wordpress_sync_service import WordPressSyncService
 
     try:
         database = open_app_database()
@@ -72,7 +71,6 @@ def _build_runtime():
     transcript_manager = TranscriptManager(database)
     article_generator = ArticleGenerator()
     image_service = ImageService()
-    wordpress_sync_service = WordPressSyncService(database)
     anchor_manager = AnchorManager(database) if database else None
     gemma_extractor = GemmaNye()
     pipeline_service = PipelineService(
@@ -90,7 +88,6 @@ def _build_runtime():
         journalist_manager=journalist_manager,
         articles_db={},
         image_service=image_service,
-        wordpress_sync_service=wordpress_sync_service,
         anchor_manager=anchor_manager,
         gemma_extractor=gemma_extractor,
         pipeline_service=pipeline_service,

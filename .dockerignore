@@ -7,5 +7,4 @@ app.log
 app/data/*.db
 app/data/*.sqlite*
 typesense-data
-WordPress
 youtube_cookies.txt

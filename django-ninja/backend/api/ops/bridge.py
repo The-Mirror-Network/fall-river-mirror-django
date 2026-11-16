@@ -9,8 +9,6 @@ from asgiref.sync import async_to_sync
 from django.http import HttpResponse
 from ninja.errors import HttpError
 
-WP_GONE = "WordPress is not a write target. Pipeline writes to this Postgres."
-
 
 def deps():
     from app.dependencies import AppDependencies
@@ -47,7 +45,3 @@ def call_handler(fn, **kwargs):
             status=result.status_code,
         )
     return result
-
-
-def wordpress_gone():
-    raise HttpError(410, WP_GONE)

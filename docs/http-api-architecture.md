@@ -25,7 +25,6 @@ For the full narrative (diagram, router table, testing notes), see [**Applicatio
 | `images.py` | Art/image endpoints |
 | `queue.py` | Video queue maintenance |
 | `pipeline.py` | `POST /pipeline/run` |
-| `wordpress.py` | WordPress sync and repair helpers |
 | `journalist.py` | Journalist metadata |
 | `crawler.py` | YouTube crawler |
 | `editor.py` | Spell-check, fact-check, related tooling |

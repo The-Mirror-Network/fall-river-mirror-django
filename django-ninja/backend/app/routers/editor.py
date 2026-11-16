@@ -1,4 +1,4 @@
-"""Editor endpoints: fact-check articles and sync to WordPress.
+"""Editor endpoints: fact-check articles.
 
 Spell-check belongs to Gemma Nye's extractor pipeline (pass 4) now —
 articles are written from spelling-clean anchors, so a post-hoc article
@@ -27,7 +27,7 @@ def fact_check_article_by_youtube(
     provider: TextLLMProvider = TextLLMProvider.XAI,
     deps: AppDependencies = Depends(AppDependencies),
 ) -> Dict[str, Any]:
-    """Return a JSON fact-check report for manual WordPress editing (read-only; no DB or WP updates).
+    """Return a JSON fact-check report for a human editor (read-only; no database updates).
 
     Query ``provider``: ``xai`` (default) or ``anthropic``. Requires ``XAI_API_KEY`` + ``XAI_MODEL``
     for xAI, or ``ANTHROPIC_API_KEY`` (+ optional ``ANTHROPIC_MODEL``) for Anthropic. Response
@@ -64,56 +64,4 @@ def fact_check_article_by_youtube(
         result.get("success"),
         result.get("message", "ok"),
     )
-    return result
-
-
-@router.post("/article/by-youtube/{youtube_id}/swap-to-wordpress")
-def swap_article_to_wordpress(
-    youtube_id: str,
-    deps: AppDependencies = Depends(AppDependencies),
-) -> Dict[str, Any]:
-    """Send this article's current title and content from the database to WordPress (update only; no slug change, no delete)."""
-    if not deps.database:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database not available",
-        )
-    svc = deps.wordpress_sync_service
-    if not svc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="WordPress sync service not available",
-        )
-    result = svc.update_article_title_and_content(youtube_id)
-    if not result["success"]:
-        raise HTTPException(
-            status_code=result.get("http_status", status.HTTP_500_INTERNAL_SERVER_ERROR),
-            detail=result.get("error", "Swap to WordPress failed"),
-        )
-    return result
-
-
-@router.post("/article/by-youtube/{youtube_id}/sync-body-to-wordpress")
-def sync_article_body_to_wordpress(
-    youtube_id: str,
-    deps: AppDependencies = Depends(AppDependencies),
-) -> Dict[str, Any]:
-    """Send this article's body content and bullet points to WordPress (no title or slug change)."""
-    if not deps.database:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database not available",
-        )
-    svc = deps.wordpress_sync_service
-    if not svc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="WordPress sync service not available",
-        )
-    result = svc.update_article_body_on_wordpress(youtube_id)
-    if not result["success"]:
-        raise HTTPException(
-            status_code=result.get("http_status", status.HTTP_500_INTERNAL_SERVER_ERROR),
-            detail=result.get("error", "Sync body to WordPress failed"),
-        )
     return result

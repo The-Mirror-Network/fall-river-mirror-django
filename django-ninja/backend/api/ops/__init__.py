@@ -12,7 +12,6 @@ from api.ops import (
     pipeline,
     queue,
     transcripts,
-    wordpress,
 )
 
 
@@ -26,4 +25,3 @@ def register_ops(api: NinjaAPI) -> None:
     api.add_router("", editor.router)
     api.add_router("", crawler.router)
     api.add_router("", journalist.router)
-    api.add_router("", wordpress.router)

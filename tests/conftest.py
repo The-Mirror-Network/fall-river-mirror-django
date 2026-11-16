@@ -5,7 +5,7 @@ This module wires the app for testing by overriding FastAPI's dependency injecti
 Routes use ``Depends(AppDependencies)`` (from app.dependencies). We override
 ``AppDependencies`` so they receive a test double (real in-memory DB + mocks
 for externals) instead of production dependencies, so tests run without
-hitting YouTube, WordPress, or the real database.
+hitting YouTube or the real database.
 """
 
 import os
@@ -87,7 +87,6 @@ def _make_test_deps(test_db, mock_tm, mock_ag, articles_db):
     deps.article_generator = mock_ag
     deps.articles_db = articles_db
     deps.journalist_manager = None
-    deps.wordpress_sync_service = None
     deps.pipeline_service = None
     deps.image_service = None
     return deps

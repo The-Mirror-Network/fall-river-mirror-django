@@ -6,7 +6,7 @@ The main pipeline runs as **three sequential sections** against a shared SQLite 
 
 1. **Ingestion** — discover videos and pull transcripts into the `transcripts` table.
 2. **Extraction** — turn each transcript into structured "anchor" rows via GemmaNye (4-pass Gemini).
-3. **Content creation** — journalists, bullet points, art, and WordPress publish, fed by extraction output.
+3. **Content creation** — journalists, bullet points, and art, fed by extraction output.
 
 Extraction sits **between** ingestion and content creation: it consumes the raw transcript and produces the structured grounding that downstream content agents are designed to read from. The wiring that auto-chains these three sections inside `POST /pipeline/run` is not complete in code yet — today extraction is invoked manually via `POST /extract/anchors/{youtube_id}` — see [§5 Open seams](#5-open-seams).
 
@@ -56,7 +56,6 @@ flowchart LR
     BP --> AR
     AR --> IMG[FRA1 / SpectraVeritas<br/>image agent]
     IMG --> ART[(art)]
-    ART --> WP[WordPressSyncService]:::ext
   end
 
   TR ==>|gemini cache| P0
@@ -67,7 +66,7 @@ flowchart LR
   classDef cache fill:#fff4d6,color:#7a5a00,stroke:#7a5a00
 ```
 
-**Hard stop**: if `run_bulk_fetch_transcripts` returns zero new transcripts, `/pipeline/run` short-circuits before any article/image/WP work (`app/routers/pipeline.py` ~L193).
+**Hard stop**: if transcript fetch returns no targets, `/pipeline/run` short-circuits before any article or image work (`app/routers/pipeline.py`).
 
 ---
 
@@ -85,9 +84,6 @@ flowchart TD
   X --> F[run_bulk_write_articles<br/>transcripts ⊖ articles<br/>planned: read anchors as context]:::partplanned
   F --> G[run_bullet_points_batch<br/>articles WHERE bullet_points empty]
   G --> H[run_image_batch<br/>articles WITH bullets, no art row]
-  H --> I{sync_to_wordpress?}
-  I -->|yes| J[wordpress_sync_service.sync_one_article<br/>per new art]
-  I -->|no| K[skip WP sync]
 
   classDef stop fill:#fde2e2,color:#a31919,stroke:#a31919
   classDef planned fill:#eef4ff,color:#0b3954,stroke:#0b3954,stroke-dasharray: 5 4
@@ -106,7 +102,6 @@ flowchart TD
 | Article | `transcripts` LEFT JOIN `articles` WHERE `a.id IS NULL` | `~L550` |
 | Bullets | `articles.bullet_points` empty/null | `~L698` |
 | Art | bullets non-empty, no `art.article_id` | `~L780` |
-| WP sync | article has content + bullets + art; not on WP | `app/services/wordpress_sync_service.py` ~L656 |
 
 ---
 
@@ -145,7 +140,7 @@ flowchart LR
   PROMPT --> CACHE
 ```
 
-**Not consumed:** WordPress posts, crawled pages, prior `anchors` rows, article bodies, external URLs at runtime. The agent works only from the SQLite transcript plus the prompt scaffolding bundled in the repo.
+**Not consumed:** crawled pages, prior `anchors` rows, article bodies, external URLs at runtime. The agent works only from the SQLite transcript plus the prompt scaffolding bundled in the repo.
 
 ### 3b. Four-pass Gemini choreography
 
@@ -201,7 +196,7 @@ sequenceDiagram
   AM-->>R: counts + run_id
 ```
 
-Each pass writes a debug JSON into the video's folder: `logs/{youtube_id}/{ts}_extract_{pass_label}_r{run_id}.json` (`app/agent_kit/agents/extractors/base_extractor.py`, via `app/agent_kit/utility_classes/run_logging.py`). Timing and token usage land in `logs/{youtube_id}/metrics.json`, which covers the **whole** pipeline as a labeled `stages` map — `transcript_fetch`, `extraction`, `article_writing`, `bullet_points`, `image_generation`, `wordpress_sync` — in pipeline order. Each stage carries a human `duration` (`MM:SS`, auto `HH:MM:SS` past an hour) plus numeric `elapsed_seconds`, and LLM stages also carry a token breakdown (`prompt` / `cached` / `output` / `total`). The `extraction` stage's `elapsed_seconds` is the full four-pass wall time (including Gemini cache create/delete), while its nested `passes[]` keep each generate call's own time + tokens; the gap is the cache-upload overhead. A top-level `totals` block sums duration and tokens across all stages. Re-extraction gets a fresh `run_id` UUID and **replaces** the `extraction` stage's passes; re-running any single-shot stage replaces that stage entry (per-call debug JSONs stay distinct files). The per-video stage timers live in `app/services/pipeline_service.py` (transcript, extraction, image) and `app/routers/pipeline.py` (WordPress sync).
+Each pass writes a debug JSON into the video's folder: `logs/{youtube_id}/{ts}_extract_{pass_label}_r{run_id}.json` (`app/agent_kit/agents/extractors/base_extractor.py`, via `app/agent_kit/utility_classes/run_logging.py`). Timing and token usage land in `logs/{youtube_id}/metrics.json`, which covers the **whole** pipeline as a labeled `stages` map — `transcript_fetch`, `extraction`, `article_writing`, `bullet_points`, `image_generation` — in pipeline order. Each stage carries a human `duration` (`MM:SS`, auto `HH:MM:SS` past an hour) plus numeric `elapsed_seconds`, and LLM stages also carry a token breakdown (`prompt` / `cached` / `output` / `total`). The `extraction` stage's `elapsed_seconds` is the full four-pass wall time (including Gemini cache create/delete), while its nested `passes[]` keep each generate call's own time + tokens; the gap is the cache-upload overhead. A top-level `totals` block sums duration and tokens across all stages. Re-extraction gets a fresh `run_id` UUID and **replaces** the `extraction` stage's passes; re-running any single-shot stage replaces that stage entry (per-call debug JSONs stay distinct files). The per-video stage timers live in `app/services/pipeline_service.py` (transcript, extraction, image).
 
 ### 3c. Output shape and persistence
 
@@ -251,7 +246,6 @@ flowchart LR
 | Article write | `transcripts`, `articles`, `journalists`, `anchors`, `fact_check_removals` (unresolved notes for the "AI Editor's note") | `articles` |
 | Bullet points | `articles` | `articles.bullet_points` |
 | Image batch | `articles`, `art` | `art` (binary PNG) |
-| WordPress sync | `articles`, `transcripts`, `art`, `journalists` | WordPress REST (external) |
 | **Extraction** | `transcripts`, Committee enum, prompt `.md` (incl. canonical Fall River names inlined in the pass-4 spell-check `.md`) | `anchors`, `fact_check_removals`, `spelling_corrections` |
 | Editor fact-check | `articles` | read-only report (no writes) |
 
@@ -263,7 +257,7 @@ The three-section design above is the target; the code wiring is partially there
 
 - **Extraction is not yet chained inside `/pipeline/run`.** The intended order is ingestion → extraction → content creation, but today `/pipeline/run` jumps straight from transcript fetch to article writing. Extraction has to be triggered separately via `POST /extract/anchors/{youtube_id}`. Wiring it in between `run_bulk_fetch_transcripts` and `run_bulk_write_articles` is the missing link.
 - **Content creation does not yet read from `anchors`.** Journalists currently consume raw `transcripts.content` (`app/services/pipeline_service.py` ~L613). The whole point of extraction is to feed them structured, fact-checked anchors and an executive summary instead — that consumer is the next thing to build.
-- **No embedder.** `anchors.embedded_at` / `embedding_id` exist on the schema but nothing writes them. The Typesense index in the WordPress theme covers published articles, not anchor-level RAG.
+- **No embedder.** `anchors.embedded_at` / `embedding_id` exist on the schema but nothing writes them. The Typesense index covers published articles, not anchor-level RAG.
 - **No status column on `transcripts` / `articles`.** Progress is inferred from anti-joins, so a failed stage shows up as "row not yet present in the next table." Useful to know when debugging stuck items.
 
 ---
@@ -274,4 +268,3 @@ The three-section design above is the target; the code wiring is partially there
 - Extraction agent: `app/agent_kit/agents/extractors/gemma_nye.py`, `base_extractor.py`, `schemas.py`
 - Extraction context: `app/agent_kit/agents/extractors/context_files/{system_instructions,user_prompts,bios,descriptions}/`
 - Persistence: `app/data/anchor_manager.py`, `app/data/create_database.py`, `app/data/transcript_manager.py`
-- Sync: `app/services/wordpress_sync_service.py`
