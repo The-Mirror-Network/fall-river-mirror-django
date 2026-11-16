@@ -33,6 +33,7 @@ typesense-data/
 /django-ninja/backend/**/__pycache__/
 /django-ninja/backend/**/*.py[cod]
 /django-ninja/backend/.venv/
+/.venv/
 
 /django-ninja/backend/app/data/*.db
 /django-ninja/backend/app/data/backups/

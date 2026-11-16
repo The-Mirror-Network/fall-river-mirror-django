@@ -14,6 +14,10 @@ install-test-deps: ## Install testing dependencies
 	@echo "$(GREEN)Installing test dependencies...$(NC)"
 	pip install -r requirements.txt
 
+venv: ## Create .venv and install app dependencies, including pytest
+	uv venv .venv --python 3.12
+	uv pip install --python .venv -r requirements.txt -r django-ninja/backend/requirements.txt
+
 test: ## Run all tests
 	@echo "$(GREEN)Running all tests...$(NC)"
 	pytest
@@ -76,7 +80,7 @@ format: ## Format code
 	isort app/ tests/
 
 # Development shortcuts
-dev-setup: install-test-deps ## Set up development environment
+dev-setup: venv ## Set up development environment
 	@echo "$(GREEN)Development environment ready!$(NC)"
 
 ci-test: clean-test test-coverage ## Run CI-style testing

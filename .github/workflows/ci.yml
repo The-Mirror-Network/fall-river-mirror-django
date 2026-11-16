@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            django-ninja/backend/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r django-ninja/backend/requirements.txt
+
+      - name: Django check
+        working-directory: django-ninja/backend
+        env:
+          DJANGO_SECRET_KEY: ci-only
+          DJANGO_DEBUG: "0"
+        run: python manage.py check
+
+      - name: Pytest
+        run: pytest
+
+      - name: Compose config
+        run: docker compose config --quiet
