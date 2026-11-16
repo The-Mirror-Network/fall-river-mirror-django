@@ -22,7 +22,7 @@ class BaseCreator(ABC):
 
     CONTEXT_FILES_ROLE: ClassVar[Optional[str]] = None
 
-    def __new__(cls):
+    def __new__(cls, *args, **kwargs):
         """Ensure only one instance of each creator subclass exists."""
         if not hasattr(cls, "_instance") or cls._instance is None:
             cls._instance = super().__new__(cls)
