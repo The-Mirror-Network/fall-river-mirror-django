@@ -4,11 +4,27 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Fetch the branch or pull-request ref. Checkout's default asks for the
+      # commit SHA, and on a private repo that push fetch comes back as
+      # "repository not found" even though the token can read the ref.
+      - name: Checkout
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic ${auth}"
+          git fetch --no-tags --depth=1 origin "+${GITHUB_REF}:refs/remotes/ci"
+          git checkout --force refs/remotes/ci
 
       - uses: actions/setup-python@v5
         with:
