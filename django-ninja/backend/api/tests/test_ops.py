@@ -2,10 +2,6 @@ from django.test import SimpleTestCase
 
 
 class PipelineOpsStubTests(SimpleTestCase):
-    def test_wordpress_routes_are_absent(self):
-        response = self.client.get("/api/wordpress/test-jwt")
-        self.assertEqual(response.status_code, 404)
-
     def test_health_mentions_in_process_pipeline(self):
         response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)

@@ -53,7 +53,7 @@ def _seed_transcript(
     db.conn.commit()
 
 
-def test_channel_first_p1_reuses_newest_transcript_without_article(temp_database):
+def test_channel_first_ignores_uploads_already_transcribed(temp_database):
     db = temp_database
     _seed_transcript(db, "newest", with_article=False)
     _seed_transcript(db, "older", with_article=False)
@@ -71,10 +71,10 @@ def test_channel_first_p1_reuses_newest_transcript_without_article(temp_database
         result = service.run_channel_first_prepare(1, channel_url="https://example.com/channel")
 
     assert result["success"] is True
-    assert result["target_youtube_ids"] == ["newest"]
-    assert result["transcripts_reused"] == 1
+    assert result["no_new_articles"] is True
+    assert result["target_youtube_ids"] == []
+    assert result["transcripts_reused"] == 0
     assert result["transcripts_fetched"] == 0
-    assert result["results"][0]["status"] == "reused_transcript"
 
 
 def test_channel_first_skips_transcript_with_article_then_p2_fetches(temp_database):

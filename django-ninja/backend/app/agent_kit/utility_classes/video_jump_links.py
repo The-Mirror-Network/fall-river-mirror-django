@@ -84,7 +84,7 @@ def _repair_sentence(sentence: str) -> str:
 
 
 def _repair_paragraph_inner(html: str) -> str:
-    chunks = re.split(r"(\.)", html)
+    chunks = re.split(r"(\.(?=\s|$))", html)
     if len(chunks) == 1:
         return _repair_sentence(html)
 

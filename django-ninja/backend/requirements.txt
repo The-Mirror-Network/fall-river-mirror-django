@@ -5,3 +5,10 @@ psycopg2-binary>=2.9,<3
 # Pipeline HTTP runs in-process (same handlers as leftover FastAPI routers)
 fastapi[standard]>=0.113.0,<0.114.0
 asgiref>=3.8,<4
+
+# Tests. Installed with the app env so pytest is present whenever this file is.
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
+pytest-mock>=3.11.0
+pytest-cov>=4.1.0
+pytest-env>=0.8.2

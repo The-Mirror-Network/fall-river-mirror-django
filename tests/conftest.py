@@ -57,13 +57,7 @@ def mock_article_generator():
     return Mock()
 
 
-@pytest.fixture
-def test_articles_db():
-    """Mutable dict used as ``deps.articles_db`` for in-memory article helpers."""
-    return {}
-
-
-def _make_test_deps(test_db, mock_tm, mock_ag, articles_db):
+def _make_test_deps(test_db, mock_tm, mock_ag):
     """
     Build a test double with the same interface as ``AppDependencies``.
 
@@ -75,7 +69,7 @@ def _make_test_deps(test_db, mock_tm, mock_ag, articles_db):
     deps.database = test_db
     deps.transcript_manager = mock_tm
     deps.article_generator = mock_ag
-    deps.articles_db = articles_db
+    deps.articles_db = {}
     deps.journalist_manager = None
     deps.pipeline_service = None
     deps.image_service = None
@@ -83,13 +77,12 @@ def _make_test_deps(test_db, mock_tm, mock_ag, articles_db):
 
 
 @pytest.fixture
-def client(test_database, mock_transcript_manager, mock_article_generator, test_articles_db):
+def client(test_database, mock_transcript_manager, mock_article_generator):
     """Django test client with pipeline dependencies replaced by the test double."""
     deps = _make_test_deps(
         test_database,
         mock_transcript_manager,
         mock_article_generator,
-        test_articles_db,
     )
     with django_client_with_deps(deps) as test_client:
         yield test_client

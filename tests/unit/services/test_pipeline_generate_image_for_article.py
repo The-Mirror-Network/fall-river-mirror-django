@@ -29,10 +29,13 @@ def test_generate_image_for_article_skips_when_art_exists():
     db.cursor.fetchone.return_value = (99,)
 
     svc = _pipeline_service(db, MagicMock())
-    result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_1)
+    with patch("app.services.pipeline_service.FRA1") as fra1:
+        result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_1)
 
     assert result["success"] is True
     assert result["skipped"] is True
+    assert result["reason"] == "Art exists"
+    fra1.assert_not_called()
 
 
 def test_generate_image_for_article_success():
@@ -48,7 +51,8 @@ def test_generate_image_for_article_success():
     db.add_art.return_value = 77
 
     image_svc = MagicMock()
-    image_svc.decode_url.return_value = b"\x89PNG\r\n\x1a\nbytes"
+    png = b"\x89PNG\r\n\x1a\nbytes"
+    image_svc.decode_url.return_value = png
 
     svc = _pipeline_service(db, image_svc)
     mock_artist = MagicMock()
@@ -58,16 +62,25 @@ def test_generate_image_for_article_success():
         "artist": "FRA1",
     }
 
-    with patch.object(svc, "generate_image_for_article", wraps=svc.generate_image_for_article):
-        with patch(
-            "app.services.pipeline_service.FRA1",
-            return_value=mock_artist,
-        ):
-            result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_1)
+    with patch("app.services.pipeline_service.FRA1", return_value=mock_artist):
+        result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_1)
 
     assert result["success"] is True
     assert result["art_id"] == 77
-    db.add_art.assert_called_once()
+    image_svc.decode_url.assert_called_once_with("https://example.com/img.png")
+    db.add_art.assert_called_once_with(
+        prompt="prompt",
+        image_url=None,
+        image_data=png,
+        medium=None,
+        aesthetic=None,
+        title="Title",
+        artist_name="FRA1",
+        snippet=None,
+        transcript_id=1,
+        article_id=5,
+        model="gpt-image-1",
+    )
 
 
 def test_generate_image_for_article_fails_without_bullets():
@@ -81,7 +94,9 @@ def test_generate_image_for_article_fails_without_bullets():
     db.cursor.fetchone.return_value = None
 
     svc = _pipeline_service(db, MagicMock())
-    result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_1)
+    with patch("app.services.pipeline_service.FRA1") as fra1:
+        result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_1)
 
     assert result["success"] is False
     assert "bullet_points" in result["error"]
+    fra1.assert_not_called()
