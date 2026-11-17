@@ -1,0 +1,15 @@
+services:
+  django-ninja-gateway:
+    profiles: [django-ninja-prod]
+    network_mode: bridge
+    networks:
+      - fr-mirror-bridge
+      - default
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      django-ninja-api:
+        condition: service_started
+      django-ninja-static:
+        condition: service_completed_successfully

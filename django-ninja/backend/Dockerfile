@@ -19,10 +19,10 @@ RUN pip install --no-cache-dir --upgrade pip \
 RUN groupadd -g 1000 app && useradd -m -u 1000 -g 1000 app
 
 COPY django-ninja/backend /app
-RUN chown -R app:app /app
+RUN chown -R app:app /app && chmod +x /app/entrypoint.sh
 
 USER app
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"]
+CMD ["/app/entrypoint.sh"]
