@@ -65,15 +65,14 @@ services:
     ports:
       - "${DJANGO_API_PORT:-8005}:8000"
     volumes:
-      - ./django-ninja/backend:/app
       - .:/code:ro
     env_file:
       - .env
     environment:
       DJANGO_DB_HOST: django-ninja-db
-      DJANGO_DEBUG: "1"
-      DJANGO_ALLOWED_HOSTS: "*"
-      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_PUBLIC_URL:-http://localhost:9005}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
       SQLITE_SOURCE_PATH: /app/app/data/fr-mirror.db
       APP_DB: ${APP_DB:-postgres}
       CATEGORY_TAXONOMY: ${CATEGORY_TAXONOMY:-fall_river}
@@ -134,8 +133,10 @@ services:
       django-ninja-static:
         condition: service_completed_successfully
     volumes:
-      - ./django-ninja/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - ${CADDYFILE_PATH:-./django-ninja/Caddyfile.staging}:/etc/caddy/Caddyfile:ro
       - django_ninja_static:/srv/site:ro
+      - caddy_data:/data
+      - caddy_config:/config
     restart: unless-stopped
 
   fr-mirror-ai:
@@ -188,7 +189,7 @@ services:
         exec sleep infinity
       "
   typesense:
-    profiles: [dev, django-ninja-dev, prod]
+    profiles: [dev, django-ninja-dev, django-ninja-prod, prod]
     image: typesense/typesense:30.2
     restart: unless-stopped
     environment:

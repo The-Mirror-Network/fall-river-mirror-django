@@ -1,0 +1,21 @@
+fallrivermirror.com {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy django-ninja-api:8000
+	}
+
+	handle /admin/* {
+		reverse_proxy django-ninja-api:8000
+	}
+
+	handle /static/* {
+		reverse_proxy django-ninja-api:8000
+	}
+
+	handle {
+		root * /srv/site
+		try_files {path} /index.html
+		file_server
+	}
+}

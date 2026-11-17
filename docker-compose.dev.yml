@@ -1,0 +1,9 @@
+services:
+  django-ninja-api:
+    profiles: [django-ninja-dev]
+    volumes:
+      - ./django-ninja/backend:/app
+      - .:/code:ro
+    environment:
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: "*"
