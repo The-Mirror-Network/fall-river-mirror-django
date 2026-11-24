@@ -39,6 +39,7 @@ def run_data_pipeline(
     journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
     image_model: Optional[ImageModel] = ImageModel.GPT_IMAGE_1,
     snippet_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_FLASH,
+    rebuild_site: bool = False,
     *,
     deps: AppDependencies,
 ) -> Dict[str, Any]:
@@ -74,6 +75,8 @@ def run_data_pipeline(
     - **image_model**: Image-generation model used for the cover-art stage.
     - **snippet_text_model**: Optional text model for artist snippet
       condensation before image prompting.
+    - **rebuild_site**: When ``True``, POST ``SITE_REBUILD_URL`` after the
+      final Typesense reindex. Skipped when the env var is unset.
     """
     logger.info(
         "Pipeline run started: amount=%s queue_mode=%s",
@@ -318,13 +321,30 @@ def run_data_pipeline(
         extract_result = aggregated.get("anchor_extract") or {}
         article_result = aggregated.get("article_write") or {}
         image_result = aggregated.get("image_generate") or {}
+        article_ids = list(article_result.get("article_ids") or [])
+        try:
+            from api.pipeline_publish import publish_pipeline_content
+
+            published = publish_pipeline_content(
+                article_ids=article_ids,
+                youtube_ids=pipeline_targets,
+                rebuild=rebuild_site,
+            )
+        except Exception as exc:
+            published = {
+                "embed_vectors": {"success": False, "error": str(exc)},
+                "search_index": {"success": False, "error": str(exc)},
+                "site_rebuild": {"success": False, "error": str(exc)},
+            }
+        aggregated.update(published)
         logger.info(
-            "Pipeline run completed: success=%s transcripts_fetched=%s anchors_extracted=%s articles_generated=%s images_generated=%s",
+            "Pipeline run completed: success=%s transcripts_fetched=%s anchors_extracted=%s articles_generated=%s images_generated=%s indexed=%s",
             aggregated.get("success", True),
             transcript_result.get("transcripts_fetched", 0),
             extract_result.get("anchors_extracted", 0),
             article_result.get("articles_generated", 0),
             image_result.get("images_generated", 0),
+            (aggregated.get("search_index") or {}).get("indexed", 0),
         )
         return aggregated
     finally:
@@ -339,6 +359,7 @@ def regenerate_articles_from_anchors(
     extractor: Extractor = Extractor.GEMMA_NYE,
     extractor_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
     journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
+    rebuild_site: bool = False,
     *,
     deps: AppDependencies,
 ) -> Dict[str, Any]:
@@ -425,6 +446,21 @@ def regenerate_articles_from_anchors(
     else:
         message = extract_batch.get("message", f"Processed {len(results)} item(s)")
 
+    try:
+        from api.pipeline_publish import publish_pipeline_content
+
+        published = publish_pipeline_content(
+            article_ids=[item.get("article_id") for item in results],
+            youtube_ids=[item.get("youtube_id") for item in results],
+            rebuild=rebuild_site,
+        )
+    except Exception as exc:
+        published = {
+            "embed_vectors": {"success": False, "error": str(exc)},
+            "search_index": {"success": False, "error": str(exc)},
+            "site_rebuild": {"success": False, "error": str(exc)},
+        }
+
     return {
         "success": True,
         "requested": requested,
@@ -433,6 +469,9 @@ def regenerate_articles_from_anchors(
         "anchors_failed": anchors_failed,
         "articles_regenerated": articles_regenerated,
         "articles_failed": articles_failed,
+        "search_index": published.get("search_index"),
+        "embed_vectors": published.get("embed_vectors"),
+        "site_rebuild": published.get("site_rebuild"),
         "results": results,
         "message": message,
     }

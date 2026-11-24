@@ -9,7 +9,7 @@ type SectionBadgeProps = {
 
 export function SectionBadge({ children, className, href }: SectionBadgeProps) {
   const classes = cn(
-    "h-auto rounded-none border-brand/40 px-1.5 py-0.5 font-sans text-base font-semibold uppercase tracking-[0.14em] text-brand",
+    "h-auto min-h-0 rounded-none border-brand/40 px-1.5 py-0.5 font-sans text-xs font-medium uppercase tracking-[0.08em] text-brand",
     className
   );
 

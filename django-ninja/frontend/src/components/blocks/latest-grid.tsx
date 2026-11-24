@@ -5,12 +5,14 @@ type LatestGridProps = {
   articles: ArticleCardProps[];
   title?: string;
   titleHref?: string;
+  variant?: "card" | "title-date";
 };
 
 export function LatestGrid({
   articles,
   title = "Latest",
   titleHref,
+  variant = "card",
 }: LatestGridProps) {
   if (articles.length === 0) return null;
 
@@ -31,11 +33,31 @@ export function LatestGrid({
         </h2>
         <Separator className="flex-1 bg-border" />
       </div>
-      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 xl:gap-8">
-        {articles.map((article) => (
-          <ArticleCard key={article.slug} {...article} />
-        ))}
-      </div>
+      {variant === "title-date" ? (
+        <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 xl:gap-6">
+          {articles.map((article) => (
+            <li key={article.slug}>
+              <a
+                href={`/articles/${article.slug}/`}
+                className="nyt-headline-sm block font-heading transition-colors hover:text-muted-foreground"
+              >
+                {article.title}
+              </a>
+              {article.meetingDate ? (
+                <p className="mt-1 font-sans text-base uppercase tracking-wide text-muted-foreground">
+                  {article.meetingDate}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 xl:gap-8">
+          {articles.map((article) => (
+            <ArticleCard key={article.slug} {...article} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

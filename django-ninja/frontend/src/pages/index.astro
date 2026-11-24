@@ -2,14 +2,20 @@
 import Layout from "@/layouts/Layout.astro";
 import { TopStories } from "@/components/blocks/top-stories";
 import { LatestGrid } from "@/components/blocks/latest-grid";
+import { LatestInfinite } from "@/components/blocks/latest-infinite";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { SportsDesk } from "@/components/blocks/sports-desk";
 import { deskLabel, formatMeetingDate } from "@/lib/format";
-import { categoryArchiveHref } from "@/lib/archive";
+import {
+  categoryArchiveHref,
+  HOME_LATEST_EXCLUDE_DESKS,
+  LATEST_PAGE_SIZE,
+  type ArticlePage,
+} from "@/lib/archive";
 
 const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
 const topDesks = "city_council,school";
-const excludeFromLatest = "city_council,school,historical,public_safety,sports";
+const excludeFromLatest = HOME_LATEST_EXCLUDE_DESKS;
 
 type Article = {
   slug: string;
@@ -22,6 +28,7 @@ type Article = {
   category: string;
   committee: string;
   read_minutes: number;
+  kind?: string;
 };
 
 function toCards(articles: Article[]) {
@@ -35,12 +42,13 @@ function toCards(articles: Article[]) {
     meetingDate: formatMeetingDate(article.meeting_date),
     imageUrl: article.image_url || undefined,
     readMinutes: article.read_minutes,
+    kind: article.kind,
   }));
 }
 
+let latestPageData: ArticlePage | null = null;
 let topArticles: Article[] = [];
 let historicalArticles: Article[] = [];
-let latestArticles: Article[] = [];
 let publicSafetyArticles: Article[] = [];
 let sportsArticles: Article[] = [];
 let fetchError: string | null = null;
@@ -51,11 +59,11 @@ try {
       fetch(
         `${apiBase}/api/articles?desks=${encodeURIComponent(topDesks)}&limit=8`,
       ),
-      fetch(`${apiBase}/api/articles?desks=historical&limit=6`),
+      fetch(`${apiBase}/api/articles?desks=historical&limit=3`),
       fetch(
-        `${apiBase}/api/articles?exclude_desks=${encodeURIComponent(excludeFromLatest)}&limit=9`,
+        `${apiBase}/api/articles/pages?exclude_desks=${encodeURIComponent(excludeFromLatest)}&page=1&page_size=${LATEST_PAGE_SIZE}`,
       ),
-      fetch(`${apiBase}/api/articles?desks=public_safety&limit=6`),
+      fetch(`${apiBase}/api/articles?desks=public_safety&limit=3`),
       fetch(`${apiBase}/api/articles?desks=sports&limit=6`),
     ]);
 
@@ -74,7 +82,7 @@ try {
   if (!latestRes.ok) {
     fetchError = fetchError ?? `API returned ${latestRes.status}`;
   } else {
-    latestArticles = await latestRes.json();
+    latestPageData = await latestRes.json();
   }
 
   if (!publicSafetyRes.ok) {
@@ -91,6 +99,8 @@ try {
 } catch (err) {
   fetchError = err instanceof Error ? err.message : String(err);
 }
+
+const latestArticles = latestPageData?.items ?? [];
 
 const hasAny =
   topArticles.length > 0 ||
@@ -143,7 +153,10 @@ const hasAny =
         <LatestGrid
           title="Historical Commission"
           titleHref={categoryArchiveHref("Historical Commission")}
-          articles={toCards(historicalArticles)}
+          articles={toCards(historicalArticles).map((article) => ({
+            ...article,
+            imageUrl: undefined,
+          }))}
         />
       </div>
     )
@@ -152,7 +165,21 @@ const hasAny =
   {
     latestArticles.length > 0 && (
       <div class="mt-12">
-        <LatestGrid articles={toCards(latestArticles)} />
+        <LatestInfinite
+          client:load
+          initialArticles={latestArticles.map((article) => ({
+            slug: article.slug,
+            title: article.title,
+            meetingDate: formatMeetingDate(article.meeting_date),
+            section: deskLabel(
+              article.category || article.committee || article.section,
+            ),
+          }))}
+          initialPage={latestPageData?.page ?? 1}
+          totalPages={latestPageData?.total_pages ?? 1}
+          pageSize={LATEST_PAGE_SIZE}
+          excludeDesks={excludeFromLatest}
+        />
       </div>
     )
   }

@@ -4,9 +4,12 @@ import re
 from django.db import models
 from django.utils.text import slugify
 
+from pgvector.django import HnswIndex, VectorField
+
 from api.models.category import Category, category_name, get_uncategorized, get_uncategorized_id
 from api.models.reference import ArticleType, Journalist, Tone
 from api.models.transcript import Transcript
+from api.rag_constants import EMBEDDING_DIMENSIONS
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
@@ -75,10 +78,23 @@ class Article(models.Model):
     view_count = models.IntegerField(null=True, blank=True)
     spell_checked = models.BooleanField(default=False)
     slug = models.CharField(max_length=255, unique=True)
+    comic_meta = models.JSONField(blank=True, null=True)
+    embedded_at = models.DateTimeField(null=True, blank=True)
+    embedding_model = models.TextField(blank=True, default="")
+    embedding = VectorField(dimensions=EMBEDDING_DIMENSIONS, null=True, blank=True)
 
     class Meta:
         db_table = "articles"
         ordering = ["-published_at", "-id"]
+        indexes = [
+            HnswIndex(
+                name="articles_embedding_hnsw",
+                fields=["embedding"],
+                m=16,
+                ef_construction=64,
+                opclasses=["vector_cosine_ops"],
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.title or f"Article {self.pk}"
@@ -91,6 +107,13 @@ class Article(models.Model):
         elif not self.youtube_id:
             self.youtube_id = None
         super().save(*args, **kwargs)
+
+    def text_to_embed(self) -> str:
+        """One plain-text blob per article: title, bullets, body."""
+        title = (self.title or "").strip()
+        bullets = _WS_RE.sub(" ", _TAG_RE.sub(" ", self.bullet_points or "")).strip()
+        body = _WS_RE.sub(" ", _TAG_RE.sub(" ", self.content or "")).strip()
+        return "\n\n".join(part for part in (title, bullets, body) if part)
 
     def summary_for_api(self, max_len: int = 200) -> str:
         if self.bullet_points and self.bullet_points.strip():

@@ -13,6 +13,33 @@ export function parseYoutubeStartSeconds(href: string): number | null {
   }
 }
 
+/** Video id from a watch, embed, or youtu.be URL. */
+export function parseYoutubeVideoId(href: string): string | null {
+  try {
+    const url = new URL(href, "https://www.youtube.com");
+    const host = url.hostname.replace(/^www\./, "");
+    if (host === "youtu.be") {
+      const id = url.pathname.split("/").filter(Boolean)[0] || "";
+      return id || null;
+    }
+    if (host === "youtube.com" || host.endsWith(".youtube.com")) {
+      const fromQuery = url.searchParams.get("v");
+      if (fromQuery) return fromQuery;
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (parts[0] === "embed" || parts[0] === "shorts" || parts[0] === "live") {
+        return parts[1] || null;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function youtubeWatchUrl(videoId: string, seconds: number): string {
+  return `https://www.youtube.com/watch?v=${videoId}&t=${Math.max(0, Math.floor(seconds))}s`;
+}
+
 function parseTimestampToken(raw: string): number | null {
   const value = raw.trim();
   if (!value) return null;
@@ -46,6 +73,7 @@ type YtPlayer = {
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   playVideo: () => void;
   pauseVideo: () => void;
+  loadVideoById: (opts: { videoId: string; startSeconds?: number }) => void;
   destroy: () => void;
 };
 

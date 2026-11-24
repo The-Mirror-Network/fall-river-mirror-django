@@ -56,7 +56,7 @@ fi
 last_journal=""
 if command -v journalctl >/dev/null 2>&1; then
   last_journal="$(journalctl --user -u fr-mirror-pipeline.service -u fr-mirror-regenerate.service \
-    --since '6 hours ago' --no-pager -o short-iso 2>&1 | grep -E 'Starting|Finished|database is locked|articles_regenerated|Pipeline run complete' | tail -8 || true)"
+    --since '6 hours ago' --no-pager -o short-iso 2>&1 | grep -E 'Starting|Finished|database is locked|articles_regenerated|Pipeline run complete|No new articles were found|PROXY_AUTH_FAILED|407' | tail -8 || true)"
 fi
 
 pipeline_url=""

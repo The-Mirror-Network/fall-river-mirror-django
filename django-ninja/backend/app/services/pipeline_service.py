@@ -51,6 +51,7 @@ from fastapi.responses import JSONResponse
 from app import TranscriptManager
 from app.agent_kit.agents.artists.fra1 import FRA1
 from app.agent_kit.agents.artists.spectra_veritas import SpectraVeritas
+from app.agent_kit.agents.artists.walt_medeiros import WaltMedeiros
 from app.agent_kit.agents.extractors.gemma_nye import GemmaNye
 from app.agent_kit.agents.journalists.aurelius_stone import AureliusStone
 from app.agent_kit.agents.journalists.base_journalist import ArticleGenerationError
@@ -1993,6 +1994,7 @@ class PipelineService:
         artist_classes = {
             Artist.SPECTRA_VERITAS: SpectraVeritas,
             Artist.FRA1: FRA1,
+            Artist.WALT_MEDEIROS: WaltMedeiros,
         }
         artist_class = artist_classes.get(artist)
         if not artist_class:
@@ -2120,6 +2122,7 @@ class PipelineService:
         artist_classes = {
             Artist.SPECTRA_VERITAS: SpectraVeritas,
             Artist.FRA1: FRA1,
+            Artist.WALT_MEDEIROS: WaltMedeiros,
         }
         if artist not in artist_classes:
             raise ValueError(f"Artist '{artist.value}' not implemented")

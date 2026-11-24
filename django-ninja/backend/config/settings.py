@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 
+from api.rag_constants import DEFAULT_EMBEDDING_MODEL, EMBEDDING_DIMENSIONS
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-change-me")
@@ -20,7 +22,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "corsheaders",
-    "api",
+    "api.apps.ApiConfig",
 ]
 
 MIDDLEWARE = [
@@ -81,9 +83,57 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+DATA_UPLOAD_MAX_MEMORY_SIZE = int(
+    os.environ.get("DATA_UPLOAD_MAX_MEMORY_SIZE", str(50 * 1024 * 1024))
+)
+FILE_UPLOAD_MAX_MEMORY_SIZE = int(
+    os.environ.get("FILE_UPLOAD_MAX_MEMORY_SIZE", str(8 * 1024 * 1024))
+)
 
 _cors = os.environ.get("DJANGO_CORS_ALLOWED_ORIGINS", "")
 if _cors:
     CORS_ALLOWED_ORIGINS = [o.strip() for o in _cors.split(",") if o.strip()]
 else:
     CORS_ALLOW_ALL_ORIGINS = DEBUG
+
+# Typesense (article search). Host is `typesense` in Compose; 127.0.0.1 on the host.
+TYPESENSE_HOST = os.environ.get("TYPESENSE_HOST", "127.0.0.1")
+TYPESENSE_PORT = os.environ.get("TYPESENSE_PORT", "8108")
+TYPESENSE_PROTOCOL = os.environ.get("TYPESENSE_PROTOCOL", "http")
+TYPESENSE_API_KEY = os.environ.get("TYPESENSE_API_KEY", "")
+TYPESENSE_ARTICLES_COLLECTION = os.environ.get(
+    "TYPESENSE_ARTICLES_COLLECTION", "articles"
+)
+
+# pgvector embeddings (OpenAI). Dimension must match VectorField(1536).
+EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
+EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", str(EMBEDDING_DIMENSIONS)))
+MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media"))
+MEDIA_URL = "/media/"
+PDF_INGEST_DIR = Path(os.environ.get("PDF_INGEST_DIR", MEDIA_ROOT / "pdfs"))
+
+# Reader OAuth (GitHub, Google, Apple, Facebook). Callbacks are /api/auth/<provider>/callback
+# on OAUTH_PUBLIC_URL (the browser origin — Astro :4321 in local dev).
+OAUTH_PUBLIC_URL = (
+    os.environ.get("OAUTH_PUBLIC_URL")
+    or os.environ.get("DJANGO_PUBLIC_URL")
+    or "http://localhost:4321"
+).rstrip("/")
+OAUTH_GITHUB_CLIENT_ID = os.environ.get("OAUTH_GITHUB_CLIENT_ID", "")
+OAUTH_GITHUB_CLIENT_SECRET = os.environ.get("OAUTH_GITHUB_CLIENT_SECRET", "")
+OAUTH_GOOGLE_CLIENT_ID = os.environ.get("OAUTH_GOOGLE_CLIENT_ID", "")
+OAUTH_GOOGLE_CLIENT_SECRET = os.environ.get("OAUTH_GOOGLE_CLIENT_SECRET", "")
+OAUTH_FACEBOOK_CLIENT_ID = os.environ.get("OAUTH_FACEBOOK_CLIENT_ID", "")
+OAUTH_FACEBOOK_CLIENT_SECRET = os.environ.get("OAUTH_FACEBOOK_CLIENT_SECRET", "")
+OAUTH_APPLE_CLIENT_ID = os.environ.get("OAUTH_APPLE_CLIENT_ID", "")
+OAUTH_APPLE_TEAM_ID = os.environ.get("OAUTH_APPLE_TEAM_ID", "")
+OAUTH_APPLE_KEY_ID = os.environ.get("OAUTH_APPLE_KEY_ID", "")
+_apple_key = os.environ.get("OAUTH_APPLE_PRIVATE_KEY", "").replace("\\n", "\n")
+_apple_key_path = os.environ.get("OAUTH_APPLE_PRIVATE_KEY_PATH", "")
+if not _apple_key and _apple_key_path:
+    try:
+        _apple_key = Path(_apple_key_path).read_text()
+    except OSError:
+        _apple_key = ""
+OAUTH_APPLE_PRIVATE_KEY = _apple_key
+

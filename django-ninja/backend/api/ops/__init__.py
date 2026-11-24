@@ -4,6 +4,7 @@ from ninja import NinjaAPI
 
 from api.ops import (
     articles,
+    comics,
     crawler,
     editor,
     extractions,
@@ -21,6 +22,7 @@ def register_ops(api: NinjaAPI) -> None:
     api.add_router("", transcripts.router)
     api.add_router("", articles.router)
     api.add_router("", images.router)
+    api.add_router("", comics.router)
     api.add_router("", extractions.router)
     api.add_router("", editor.router)
     api.add_router("", crawler.router)

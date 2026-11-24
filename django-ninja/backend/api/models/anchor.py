@@ -1,6 +1,8 @@
 from django.db import models
+from pgvector.django import HnswIndex, VectorField
 
 from api.models.transcript import Transcript
+from api.rag_constants import EMBEDDING_DIMENSIONS
 
 
 class Anchor(models.Model):
@@ -33,12 +35,21 @@ class Anchor(models.Model):
     created_at = models.DateTimeField()
     embedded_at = models.DateTimeField(null=True, blank=True)
     embedding_id = models.TextField(blank=True, default="")
+    embedding_model = models.TextField(blank=True, default="")
+    embedding = VectorField(dimensions=EMBEDDING_DIMENSIONS, null=True, blank=True)
 
     class Meta:
         db_table = "anchors"
         ordering = ["-id"]
         indexes = [
             models.Index(fields=["transcript", "run_id"]),
+            HnswIndex(
+                name="anchors_embedding_hnsw",
+                fields=["embedding"],
+                m=16,
+                ef_construction=64,
+                opclasses=["vector_cosine_ops"],
+            ),
         ]
 
     def __str__(self) -> str:

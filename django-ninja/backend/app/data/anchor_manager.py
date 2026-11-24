@@ -89,6 +89,8 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from api.embeddings import embedding_model
+
 from .create_database import Database
 
 logger = logging.getLogger(__name__)
@@ -313,6 +315,7 @@ class AnchorManager:
         fact_check_audit: List[Dict[str, Any]] = list(envelope.get("fact_check_audit") or [])
         spelling_corrections: List[Dict[str, Any]] = list(envelope.get("spelling_corrections") or [])
         created_at = datetime.now(timezone.utc).isoformat()
+        pending_embedding_model = embedding_model()
         rows_inserted = 0
 
         # Legacy boolean roll-call columns (has_official_roll_call,
@@ -330,8 +333,9 @@ class AnchorManager:
                 timestamp_string, timestamp_seconds, anchor_headline,
                 anchor_text, has_official_vote, roll_call_type,
                 fact_check_note,
-                text_to_embed, extractor_name, model, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                text_to_embed, extractor_name, model, created_at,
+                embedding_id, embedding_model
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
 
         # Unified fact-check audit insert. One row per removal / correction /
@@ -498,6 +502,8 @@ class AnchorManager:
                         extractor_name,
                         model,
                         created_at,
+                        "",
+                        pending_embedding_model,
                     ),
                 )
                 # Capture the just-inserted row id so a later audit entry
@@ -543,6 +549,8 @@ class AnchorManager:
                         extractor_name,
                         model,
                         created_at,
+                        "",
+                        pending_embedding_model,
                     ),
                 )
                 # Capture the just-inserted bullet row id so a later

@@ -1,0 +1,48 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { ComicSlider, type ComicSlide } from "@/components/blocks/comic-slider";
+import { InfiniteSudoku } from "@/components/blocks/infinite-sudoku";
+import { SectionBadge } from "@/components/blocks/section-badge";
+
+const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+
+let comics: ComicSlide[] = [];
+let fetchError: string | null = null;
+
+try {
+  const res = await fetch(`${apiBase}/api/articles?kind=comic`);
+  if (!res.ok) {
+    fetchError = `API returned ${res.status}`;
+  } else {
+    comics = await res.json();
+  }
+} catch (err) {
+  fetchError = err instanceof Error ? err.message : String(err);
+}
+---
+
+<Layout
+  title="Entertainment — Fall River Mirror"
+  description="Infinite Sudoku, Rats and Chickens, and other light reading from the Fall River Mirror."
+>
+  <header class="mb-8 max-w-2xl">
+    <SectionBadge>Entertainment</SectionBadge>
+    <h1 class="nyt-headline-page mt-3">Entertainment</h1>
+    <p class="nyt-dek mt-4 text-lg">
+      Rats and Chickens — the week's civic news recast in a triple-decker backyard —
+      plus infinite Sudoku.
+    </p>
+  </header>
+
+  {
+    fetchError ? (
+      <p class="nyt-dek text-base">Could not load this week's strips.</p>
+    ) : (
+      <ComicSlider client:load comics={comics} />
+    )
+  }
+
+  <div class="mt-12">
+    <InfiniteSudoku client:load />
+  </div>
+</Layout>

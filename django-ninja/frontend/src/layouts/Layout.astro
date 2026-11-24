@@ -1,24 +1,27 @@
 ---
 import "@/styles/global.css";
+import { ClientRouter } from "astro:transitions";
 import { BackToTop } from "@/components/blocks/back-to-top";
+import MarketTicker from "@/components/blocks/market-ticker.astro";
+import { AuthCta } from "@/components/blocks/auth-cta";
 import { SiteHeader } from "@/components/blocks/site-header";
 import { SiteFooter } from "@/components/blocks/site-footer";
 import type { CategoryLink } from "@/lib/archive";
+import { formatNumericDate } from "@/lib/format";
 
 interface Props {
   title: string;
   description?: string;
+  hideFooter?: boolean;
 }
 
-const { title, description = "Local news from Fall River, Massachusetts" } =
-  Astro.props;
+const {
+  title,
+  description = "Local news from Fall River, Massachusetts",
+  hideFooter = false,
+} = Astro.props;
 
-const today = new Date().toLocaleDateString("en-US", {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-});
+const today = formatNumericDate(new Date());
 
 const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
 let categories: CategoryLink[] = [];
@@ -40,6 +43,14 @@ try {
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content={description} />
     <title>{title}</title>
+    <ClientRouter />
+    <link
+      rel="preload"
+      href="/fonts/chomsky/Chomsky.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <script is:inline>
       (function () {
         try {
@@ -59,16 +70,34 @@ try {
       })();
     </script>
   </head>
-  <body class="min-h-screen bg-background text-foreground">
-    <div class="mx-auto flex min-h-screen max-w-7xl flex-col px-4 sm:px-6 lg:px-8">
-      <SiteHeader client:load today={today} categories={categories} />
+  <body class:list={["bg-background text-foreground", hideFooter ? "h-dvh overflow-hidden" : "min-h-screen"]}>
+    <div class:list={["mx-auto flex max-w-7xl flex-col px-4 sm:px-6 lg:px-8", hideFooter ? "h-full min-h-0 overflow-hidden" : "min-h-screen"]}>
+      <header class="border-b-4 border-chrome pb-3 pt-6">
+        <div class="flex min-w-0 items-center gap-3">
+          <p class="shrink-0 font-sans text-xs uppercase tracking-[0.18em] text-muted-foreground">
+            {today}
+          </p>
+          <span class="hidden h-3 w-px shrink-0 bg-chrome sm:block" aria-hidden="true"></span>
+          <div class="header-ticker-row">
+            <MarketTicker />
+            <AuthCta client:load />
+          </div>
+        </div>
+        <SiteHeader client:load categories={categories} />
+      </header>
 
-      <main class="flex-1 py-8 lg:py-10">
+      <main class:list={[hideFooter ? "flex min-h-0 flex-1 flex-col pt-2 pb-0" : "flex-1 py-8 lg:py-10"]}>
         <slot />
       </main>
 
-      <SiteFooter year={new Date().getFullYear()} />
+      {hideFooter ? null : <SiteFooter year={new Date().getFullYear()} />}
     </div>
     <BackToTop client:load />
+    <script>
+      import { bootMarketTicker } from "@/lib/market-ticker-dom";
+
+      bootMarketTicker();
+      document.addEventListener("astro:page-load", bootMarketTicker);
+    </script>
   </body>
 </html>

@@ -1,0 +1,15 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { CivicChat } from "@/components/blocks/civic-chat";
+import { MeetingPlayer } from "@/components/blocks/meeting-player";
+---
+
+<Layout title="FRJ1 — Fall River Mirror">
+  <h1 class="sr-only">Chat with FRJ1</h1>
+  <div class="mx-auto flex h-[min(calc(100dvh-20rem),42rem)] min-h-[28rem] w-full max-w-3xl flex-col">
+    <CivicChat client:only="react">
+      <p class="nyt-dek text-muted-foreground">Loading chat…</p>
+    </CivicChat>
+  </div>
+  <MeetingPlayer client:load />
+</Layout>

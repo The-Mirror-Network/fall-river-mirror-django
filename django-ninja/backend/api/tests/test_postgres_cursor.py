@@ -26,3 +26,17 @@ class PostgresCursorShimTests(SimpleTestCase):
         self.assertTrue(_PostgresCursor._cursor_unusable(None))
         self.assertTrue(_PostgresCursor._cursor_unusable(_Closed()))
         self.assertFalse(_PostgresCursor._cursor_unusable(object()))
+
+    def test_anchor_insert_supplies_embedding_model_default(self):
+        sql = """
+            INSERT INTO anchors (
+                youtube_id, run_id, doc_type,
+                timestamp_string, timestamp_seconds, anchor_headline,
+                anchor_text, has_official_vote, roll_call_type,
+                fact_check_note,
+                text_to_embed, extractor_name, model, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+        rewritten = _PostgresCursor()._inject_anchor_defaults(sql)
+        self.assertIn("embedding_model", rewritten.lower())
+        self.assertRegex(rewritten, r"embedding_model\b")

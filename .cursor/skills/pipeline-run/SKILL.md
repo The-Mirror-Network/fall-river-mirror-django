@@ -23,7 +23,7 @@ description: >-
 
 | Window | Timer | Service | API |
 |--------|-------|---------|-----|
-| Midnight–5 AM hourly | `fr-mirror-pipeline.timer` | `fr-mirror-pipeline.service` | `POST /api/pipeline/run` |
+| Midnight–5 AM hourly | `fr-mirror-pipeline.timer` | `fr-mirror-pipeline.service` | `POST /api/pipeline/run` (new YouTube uploads only) |
 | 6 AM–11 PM hourly | `fr-mirror-regenerate.timer` | `fr-mirror-regenerate.service` | `POST /api/pipeline/regenerate/1` |
 
 ## `/pipeline-run` workflow
@@ -47,7 +47,7 @@ From `status.sh` output, cover:
 1. **Calendar** — next/last timer, expected job for current Eastern hour
 2. **In progress?** — active systemd unit or pipeline `curl` PID
 3. **DB lock risk** — `sqlite_lock_risk` / stray `sqlite3` in fuser output
-4. **Last outcome** — journal lines (`articles_regenerated`, `Pipeline run complete`, `database is locked`)
+4. **Last outcome** — journal lines (`articles_regenerated`, `Pipeline run complete`, `No new articles were found`, `PROXY_AUTH_FAILED`, `database is locked`)
 5. **Latest articles** — id, date, `article_type`, title
 
 ## Trigger (explicit only)
@@ -97,3 +97,4 @@ bash .cursor/skills/pipeline-run/scripts/trigger.sh --job auto  # explicit trigg
 - Installed units: `~/.config/systemd/user/fr-mirror-*.service`
 - DevDB/SQLTools `sqlite3` → `database is locked`
 - API base: `http://127.0.0.1:8005/api`
+- `/pipeline/run` only fetches **new** YouTube uploads (already-transcribed IDs are skipped). A proxy HTTP 407 aborts the walk (`PROXY_AUTH_FAILED`).

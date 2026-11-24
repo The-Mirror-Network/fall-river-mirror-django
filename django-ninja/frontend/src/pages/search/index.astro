@@ -1,0 +1,9 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { SearchResults } from "@/components/blocks/search-results";
+---
+
+<Layout title="Search — Fall River Mirror">
+  <h1 class="nyt-headline-page mb-6">Search</h1>
+  <SearchResults client:load />
+</Layout>

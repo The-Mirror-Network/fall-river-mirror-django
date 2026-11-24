@@ -259,6 +259,7 @@ The three-section design above is the target; the code wiring is partially there
 - **Content creation does not yet read from `anchors`.** Journalists currently consume raw `transcripts.content` (`app/services/pipeline_service.py` ~L613). The whole point of extraction is to feed them structured, fact-checked anchors and an executive summary instead — that consumer is the next thing to build.
 - **No embedder.** `anchors.embedded_at` / `embedding_id` exist on the schema but nothing writes them. The Typesense index covers published articles, not anchor-level RAG.
 - **No status column on `transcripts` / `articles`.** Progress is inferred from anti-joins, so a failed stage shows up as "row not yet present in the next table." Useful to know when debugging stuck items.
+- **Ingest FRED-TV Sports as well.** Queue/pipeline scrape is a single `DEFAULT_YOUTUBE_CHANNEL_URL` today (the civic/meeting channel). Also walk [FRED-TV Sports](https://www.youtube.com/@FREDTVSports) (`https://www.youtube.com/@FREDTVSports/videos`) so Durfee/local sports VODs enter `video_queue`. Sports left FREDTV9 around 2020; live coverage is often on Facebook `@FREDTVSports` first.
 
 ---
 

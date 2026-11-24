@@ -47,3 +47,7 @@ client_secret.json
 youtube_oauth_token.json
 youtube_token.json
 *_token.json
+
+# Uploaded civic PDFs (keep directory via .gitkeep)
+django-ninja/backend/media/pdfs/*
+!django-ninja/backend/media/pdfs/.gitkeep

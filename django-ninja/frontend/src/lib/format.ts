@@ -1,3 +1,16 @@
+/** Allow Typesense ``<mark>`` only; drop every other tag. */
+export function searchSnippetHtml(html: string): string {
+  if (!html?.trim()) return "";
+  return html
+    .replace(/<mark\b[^>]*>/gi, "\0M\0")
+    .replace(/<\/mark>/gi, "\0/M\0")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\0M\0/g, "<mark>")
+    .replace(/\0\/M\0/g, "</mark>")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function stripHtml(html: string): string {
   return html
     .replace(/<[^>]+>/g, " ")
@@ -46,6 +59,15 @@ export function deskLabel(category: string): string {
   if (/historic/i.test(value)) return "Historical Commission";
   if (/sport/i.test(value)) return "Sports";
   return value;
+}
+
+export function formatNumericDate(value: Date | string): string {
+  const date = value instanceof Date ? value : parseMeetingDate(String(value));
+  if (!date || Number.isNaN(date.getTime())) return "";
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const year = date.getFullYear();
+  return `${month}-${day}-${year}`;
 }
 
 export function formatPublishedDate(iso: string): string {

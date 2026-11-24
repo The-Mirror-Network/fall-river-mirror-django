@@ -36,7 +36,7 @@ services:
 
   django-ninja-db:
     profiles: [django-ninja-dev, django-ninja-prod, staging]
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     volumes:
       - django_ninja_db_data:/var/lib/postgresql/data
     environment:
@@ -63,10 +63,14 @@ services:
     depends_on:
       django-ninja-db:
         condition: service_healthy
+    networks:
+      - default
+      - fr-mirror-bridge
     ports:
       - "${DJANGO_API_PORT:-8005}:8000"
     volumes:
       - .:/code:ro
+      - ./django-ninja/backend/media:/app/media
     env_file:
       - .env
     environment:
@@ -77,6 +81,13 @@ services:
       SQLITE_SOURCE_PATH: /app/app/data/fr-mirror.db
       APP_DB: ${APP_DB:-postgres}
       CATEGORY_TAXONOMY: ${CATEGORY_TAXONOMY:-fall_river}
+      TYPESENSE_HOST: typesense
+      TYPESENSE_PORT: "8108"
+      TYPESENSE_PROTOCOL: http
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
+      DJANGO_MEDIA_ROOT: /app/media
+      PDF_INGEST_DIR: /app/media/pdfs
     restart: unless-stopped
 
   django-ninja-frontend-dev:

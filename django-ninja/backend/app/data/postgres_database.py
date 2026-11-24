@@ -362,6 +362,7 @@ class _PostgresCursor:
             ("has_voting_roll_call", "FALSE"),
             ("has_attendance_roll_call", "FALSE"),
             ("embedding_id", "''"),
+            ("embedding_model", "''"),
         ):
             if col not in present:
                 cols.append(col)
@@ -387,6 +388,7 @@ class _PostgresCursor:
                 "extractor_name",
                 "model",
                 "embedding_id",
+                "embedding_model",
             }
         ),
         "spelling_corrections": frozenset(

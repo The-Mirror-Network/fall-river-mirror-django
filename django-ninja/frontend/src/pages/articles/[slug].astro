@@ -1,5 +1,6 @@
 ---
 import Layout from "@/layouts/Layout.astro";
+import { ComicSlider } from "@/components/blocks/comic-slider";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { MeetingPlayer } from "@/components/blocks/meeting-player";
 import { RelatedCommittee } from "@/components/blocks/related-committee";
@@ -34,12 +35,20 @@ type ArticleDetail = {
   committee: string;
   read_minutes: number;
   youtube_id: string;
+  kind?: string;
+  comic_panels?: {
+    speaker: string;
+    dialog: string;
+    scene: string;
+    image_url: string;
+    bubble?: "speech" | "thought";
+  }[];
 };
 
 export async function getStaticPaths() {
   const base = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
   try {
-    const res = await fetch(`${base}/api/articles`);
+    const res = await fetch(`${base}/api/articles?kind=all`);
     if (!res.ok) return [];
     const articles: { slug: string }[] = await res.json();
     return articles.map((article) => ({
@@ -87,6 +96,7 @@ if (article && articleCategory) {
 
 const articleBody = article?.content?.trim() ?? "";
 const summaryHtml = article?.summary?.trim() ?? "";
+const isComic = article?.kind === "comic";
 const summaryPlain = summaryHtml
   .replace(/<[^>]+>/g, " ")
   .replace(/\s+/g, " ")
@@ -112,25 +122,41 @@ const relatedItems = related.map((item) => ({
       <article>
         <header class="max-w-4xl">
           <SectionBadge
-            href={categoryArchiveHref(
-              article.category || article.committee || article.section
-            )}
+            href={
+              isComic
+                ? "/entertainment/"
+                : categoryArchiveHref(
+                    article.category || article.committee || article.section
+                  )
+            }
           >
-            {deskLabel(article.category || article.committee || article.section)}
+            {isComic
+              ? "Entertainment"
+              : deskLabel(article.category || article.committee || article.section)}
           </SectionBadge>
-          <h1 class="nyt-headline-page mt-3">{article.title}</h1>
-          <p class="mt-4 font-sans text-sm uppercase tracking-[0.12em] text-muted-foreground">
-            {article.meeting_date
-              ? formatMeetingDateLong(article.meeting_date)
-              : ""}
-            {article.read_minutes
-              ? `${article.meeting_date ? " · " : ""}${article.read_minutes} min read`
-              : ""}
-            {article.journalist ? ` · By ${article.journalist}` : ""}
-          </p>
+          {isComic ? (
+            <h1 class="sr-only">{article.title}</h1>
+          ) : (
+            <>
+              <h1 class="nyt-headline-page mt-3">{article.title}</h1>
+              <p class="mt-4 font-sans text-sm uppercase tracking-[0.12em] text-muted-foreground">
+                {article.meeting_date
+                  ? formatMeetingDateLong(article.meeting_date)
+                  : ""}
+                {article.read_minutes
+                  ? `${article.meeting_date ? " · " : ""}${article.read_minutes} min read`
+                  : ""}
+                {article.journalist ? ` · By ${article.journalist}` : ""}
+              </p>
+            </>
+          )}
         </header>
 
-        {article.image_url && (
+        {isComic ? (
+          <div class="mt-8">
+            <ComicSlider client:load startSlug={article.slug} />
+          </div>
+        ) : article.image_url ? (
           <figure class="my-8 max-w-4xl">
             <img
               src={article.image_url}
@@ -138,11 +164,11 @@ const relatedItems = related.map((item) => ({
               class="aspect-[16/10] w-full object-cover"
             />
           </figure>
-        )}
+        ) : null}
 
         <div class="lg:grid lg:grid-cols-12 lg:gap-10 xl:gap-12">
           <div class="min-w-0 lg:col-span-8 xl:col-span-9">
-            {summaryHtml ? (
+            {!isComic && summaryHtml ? (
               <section
                 class="mt-8 max-w-3xl border-b border-border pb-8 lg:mt-0"
                 aria-labelledby="article-summary-heading"
@@ -157,6 +183,7 @@ const relatedItems = related.map((item) => ({
               </section>
             ) : null}
 
+            {!isComic ? (
             <section
               class="mt-8 max-w-3xl"
               aria-labelledby="article-body-heading"
@@ -174,6 +201,7 @@ const relatedItems = related.map((item) => ({
                 )}
               </div>
             </section>
+            ) : null}
 
           </div>
 
@@ -195,13 +223,13 @@ const relatedItems = related.map((item) => ({
         <Separator className="mt-10 bg-border" />
         <p class="mt-6">
           <a
-            href="/"
+            href={isComic ? "/entertainment/" : "/"}
             class={cn(
               buttonVariants({ variant: "ghost", size: "sm" }),
               "font-sans text-xs font-semibold uppercase tracking-[0.12em]"
             )}
           >
-            ← Back to home
+            {isComic ? "← Back to entertainment" : "← Back to home"}
           </a>
         </p>
 

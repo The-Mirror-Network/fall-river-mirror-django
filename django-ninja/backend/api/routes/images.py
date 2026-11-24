@@ -11,6 +11,7 @@ from app.dependencies import AppDependencies
 from app.data.enum_classes import Artist, ImageModel, TextModel, resolve_text_model
 from app.agent_kit.agents.artists.spectra_veritas import SpectraVeritas
 from app.agent_kit.agents.artists.fra1 import FRA1
+from app.agent_kit.agents.artists.walt_medeiros import WaltMedeiros
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +59,11 @@ def generate_image(
     deps: AppDependencies,
 ) -> Dict[str, Any]:
     """Generate an image for an article using the specified artist and model."""
-    artist_classes = {Artist.SPECTRA_VERITAS: SpectraVeritas, Artist.FRA1: FRA1}
+    artist_classes = {
+        Artist.SPECTRA_VERITAS: SpectraVeritas,
+        Artist.FRA1: FRA1,
+        Artist.WALT_MEDEIROS: WaltMedeiros,
+    }
     artist_class = artist_classes.get(artist_name)
     if not artist_class:
         available_artists = [a.value for a in Artist]
@@ -201,7 +206,11 @@ def regenerate_art_image(
         bullet_points = article.get("bullet_points")
         if not bullet_points:
             raise HttpError(400, f"Article {article_id} has no bullet points. Generate bullet points first using PATCH /article/{article_id}/bullet-points")
-        artist_classes = {Artist.SPECTRA_VERITAS: SpectraVeritas, Artist.FRA1: FRA1}
+        artist_classes = {
+            Artist.SPECTRA_VERITAS: SpectraVeritas,
+            Artist.FRA1: FRA1,
+            Artist.WALT_MEDEIROS: WaltMedeiros,
+        }
         artist_class = artist_classes.get(artist_name)
         if not artist_class:
             raise HttpError(400, f"Artist '{artist_name.value}' not implemented")

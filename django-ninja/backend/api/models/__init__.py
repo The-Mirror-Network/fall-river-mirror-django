@@ -1,14 +1,20 @@
+from api.models.agenda_chunk import AgendaChunk
 from api.models.anchor import Anchor
 from api.models.art import Art
 from api.models.article import Article
 from api.models.category import Category, Committee
 from api.models.fact_check_removal import FactCheckRemoval
+from api.models.meeting_minute_chunk import MeetingMinuteChunk
 from api.models.reference import ArticleType, Journalist, Tone
 from api.models.spelling_correction import SpellingCorrection
 from api.models.transcript import Transcript
+from api.models.transcript_chunk import TranscriptChunk
+from api.models.social_identity import SocialIdentity
+from api.models.user_profile import UserProfile
 from api.models.video_queue import VideoQueue
 
 __all__ = [
+    "AgendaChunk",
     "Anchor",
     "Art",
     "Article",
@@ -17,8 +23,12 @@ __all__ = [
     "Committee",
     "FactCheckRemoval",
     "Journalist",
+    "MeetingMinuteChunk",
+    "SocialIdentity",
     "SpellingCorrection",
     "Tone",
     "Transcript",
+    "TranscriptChunk",
+    "UserProfile",
     "VideoQueue",
 ]

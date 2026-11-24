@@ -31,7 +31,10 @@ export default defineConfig({
       },
     },
 
-    plugins: [tailwindcss()]
+    plugins: [tailwindcss()],
+    optimizeDeps: {
+      exclude: ["@ffmpeg/ffmpeg", "@ffmpeg/util"],
+    },
   },
 
   integrations: [react()]

@@ -13,11 +13,13 @@ class ArticleType(str, Enum):
     PROFILE = "profile"
     INVESTIGATIVE = "investigative"
     EDITORIAL = "editorial"
+    COMIC = "comic"
 
 
 class Artist(str, Enum):
     SPECTRA_VERITAS = "Spectra Veritas"
     FRA1 = "FRA1"
+    WALT_MEDEIROS = "Walt Medeiros"
 
 
 class AIAgent(str, Enum):

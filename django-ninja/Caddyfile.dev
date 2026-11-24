@@ -13,7 +13,7 @@
 
 	handle {
 		root * /srv/site
-		try_files {path} /index.html
+		try_files {path} /404.html
 		file_server
 	}
 }

@@ -61,16 +61,22 @@ class FRA1(BaseArtist):
             else ""
         )
 
-        # Build prompt with FRA1's fixed style
+        medium = "acrylic"
+        aesthetic = "urban_editorial"
         full_prompt = (
             f"Create an editorial illustration about: {title}. "
             f"Content: {snippet}. "
             f"IMPORTANT: Do NOT render the article title, headlines, or large text blocks in the image. "
             f"Small incidental words or signs that serve the visual composition are acceptable. "
+            f"SETTING: Fall River, Massachusetts. Stage the scene in a place named in the meeting "
+            f"(a street, neighborhood, school, mill, park, waterfront, or building). "
+            f"If no place is named, invent a plausible Fall River location that fits the topic "
+            f"(South End triple-deckers, mill district, Battleship Cove, City Hall, Quequechan River, "
+            f"Plymouth Avenue, Flint, the waterfront) — not a generic unnamed city. "
             f"FOCUS ON TOPICS: Visualize the actual topics, issues, and subjects being discussed "
             f"(buildings, infrastructure, community concerns, events, etc.) rather than showing people "
-            f"sitting in a meeting room. Prefer city streets, neighborhoods, buildings, and community "
-            f"settings over council chambers or meeting rooms. Only show councilors or officials if "
+            f"sitting in a meeting room. Prefer those Fall River streets, neighborhoods, and buildings "
+            f"over council chambers or meeting rooms. Only show councilors or officials if "
             f"they are the central subject of the story itself. Don't show councilors sitting at a desk while in the community. "
             f"VISUAL VARIETY: Since these images will be displayed side by side, ensure each image has "
             f"a unique composition, perspective, color palette, and visual approach. Vary between close-ups, "
@@ -92,8 +98,8 @@ class FRA1(BaseArtist):
         try:
             response = image_query.generate_image(
                 prompt=full_prompt,
-                medium="acrylic",
-                aesthetic="urban_editorial",
+                medium=medium,
+                aesthetic=aesthetic,
                 model=model,
             )
 
@@ -105,8 +111,8 @@ class FRA1(BaseArtist):
                 "prompt_used": full_prompt,
                 "snippet": snippet,
                 "artist": personality["name"],
-                "medium": "acrylic",
-                "aesthetic": "urban_editorial",
+                "medium": medium,
+                "aesthetic": aesthetic,
                 "style": "urban_acrylic",
             }
 

@@ -1,6 +1,9 @@
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
 from api.models import (
+    AgendaChunk,
     Anchor,
     Art,
     Article,
@@ -8,12 +11,48 @@ from api.models import (
     Category,
     FactCheckRemoval,
     Journalist,
+    MeetingMinuteChunk,
+    SocialIdentity,
     SpellingCorrection,
     Tone,
     Transcript,
+    TranscriptChunk,
+    UserProfile,
     VideoQueue,
 )
 from api.models.category import UNCATEGORIZED_NAME
+
+User = get_user_model()
+
+
+class UserProfileInline(admin.StackedInline):
+    model = UserProfile
+    can_delete = False
+    fk_name = "user"
+
+
+class UserAdmin(BaseUserAdmin):
+    inlines = (UserProfileInline,)
+
+
+admin.site.unregister(User)
+admin.site.register(User, UserAdmin)
+
+
+@admin.register(SocialIdentity)
+class SocialIdentityAdmin(admin.ModelAdmin):
+    list_display = ("id", "provider", "email", "display_name", "user")
+    list_filter = ("provider",)
+    search_fields = ("email", "display_name", "subject", "user__username", "user__email")
+    raw_id_fields = ("user",)
+
+
+@admin.register(UserProfile)
+class UserProfileAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "is_subscribed", "stripe_customer_id")
+    list_filter = ("is_subscribed",)
+    search_fields = ("user__username", "user__email", "stripe_customer_id")
+    raw_id_fields = ("user",)
 
 
 @admin.register(Category)
@@ -139,7 +178,7 @@ class AnchorAdmin(admin.ModelAdmin):
         "anchor_text",
     )
     ordering = ("-id",)
-    readonly_fields = ("id", "youtube_id")
+    readonly_fields = ("id", "youtube_id", "embedding")
 
     @admin.display(description="youtube_id", ordering="transcript")
     def youtube_id(self, obj: Anchor) -> str:
@@ -188,9 +227,59 @@ class AnchorAdmin(admin.ModelAdmin):
         ),
         (
             "Vector store",
-            {"fields": ("embedded_at", "embedding_id")},
+            {"fields": ("embedded_at", "embedding_id", "embedding_model", "embedding")},
         ),
     )
+
+
+@admin.register(TranscriptChunk)
+class TranscriptChunkAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "transcript",
+        "chunk_index",
+        "meeting_date",
+        "committee",
+        "embedded_at",
+    )
+    list_filter = ("committee",)
+    search_fields = ("text", "transcript__youtube_id", "transcript__video_title")
+    ordering = ("transcript_id", "chunk_index")
+    readonly_fields = ("id",)
+
+
+@admin.register(MeetingMinuteChunk)
+class MeetingMinuteChunkAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "source_path",
+        "meeting_date",
+        "committee",
+        "page_number",
+        "chunk_index",
+        "embedded_at",
+    )
+    list_filter = ("committee",)
+    search_fields = ("text", "source_path", "meeting_date")
+    ordering = ("source_path", "chunk_index")
+    readonly_fields = ("id",)
+
+
+@admin.register(AgendaChunk)
+class AgendaChunkAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "source_path",
+        "meeting_date",
+        "committee",
+        "page_number",
+        "chunk_index",
+        "embedded_at",
+    )
+    list_filter = ("committee",)
+    search_fields = ("text", "source_path", "meeting_date")
+    ordering = ("source_path", "chunk_index")
+    readonly_fields = ("id",)
 
 
 @admin.register(FactCheckRemoval)
@@ -285,4 +374,5 @@ class ArticleAdmin(admin.ModelAdmin):
     list_filter = ("category", "tone", "article_type", "journalist")
     search_fields = ("title", "slug", "youtube__youtube_id", "category__name", "transcript__meeting_date")
     ordering = ("-published_at", "-id")
-    readonly_fields = ("slug",)
+    exclude = ("embedding",)
+    readonly_fields = ("slug", "embedded_at", "embedding_model")
