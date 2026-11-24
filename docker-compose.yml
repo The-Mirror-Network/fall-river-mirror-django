@@ -3,6 +3,7 @@
 #   Django API dev:      docker compose --profile django-ninja-dev up -d
 #   (django-ninja-dev: Postgres + Django API + Astro dev server on :4321)
 #   Django prod sim:     docker compose --profile django-ninja-prod up --build
+#   Staging (prod, no Caddy): docker compose -f docker-compose.yml -f docker-compose.staging.yml --profile staging up -d
 #   Prod (AI only):      docker compose --profile prod up -d
 #   Prod includes Caddy (HTTPS) for Typesense on TYPESENSE_SEARCH_HOST; set it in .env / .env.prod.
 #   Typesense API is bound to 127.0.0.1:8108 on the host so browsers use HTTPS via Caddy, not raw 8108 from the internet.
@@ -10,7 +11,7 @@ services:
 
   # --- Django Ninja (django-ninja-dev = API + Astro dev; django-ninja-prod = static site) ----
   tailscale-django:
-    profiles: [django-ninja-prod]
+    profiles: [django-ninja-prod, staging]
     image: ghcr.io/tailscale/tailscale:v1.78.3
     hostname: ${TAILSCALE_MAGICDNS_HOSTNAME}
     ports:
@@ -34,7 +35,7 @@ services:
     restart: unless-stopped
 
   django-ninja-db:
-    profiles: [django-ninja-dev, django-ninja-prod]
+    profiles: [django-ninja-dev, django-ninja-prod, staging]
     image: postgres:16-alpine
     volumes:
       - django_ninja_db_data:/var/lib/postgresql/data
@@ -53,7 +54,7 @@ services:
       retries: 5
 
   django-ninja-api:
-    profiles: [django-ninja-dev, django-ninja-prod]
+    profiles: [django-ninja-dev, django-ninja-prod, staging]
     build:
       context: .
       dockerfile: django-ninja/backend/Dockerfile
@@ -100,7 +101,7 @@ services:
     restart: unless-stopped
 
   django-ninja-static:
-    profiles: [django-ninja-prod]
+    profiles: [django-ninja-prod, staging]
     build:
       context: ./django-ninja/frontend
     image: django-ninja-static
@@ -189,7 +190,7 @@ services:
         exec sleep infinity
       "
   typesense:
-    profiles: [dev, django-ninja-dev, django-ninja-prod, prod]
+    profiles: [dev, django-ninja-dev, django-ninja-prod, prod, staging]
     image: typesense/typesense:30.2
     restart: unless-stopped
     environment:

@@ -7,8 +7,17 @@
   "Web": {
     "django-mirror.ferret-boa.ts.net:443": {
       "Handlers": {
+        "/api/": {
+          "Proxy": "http://django-ninja-api:8000/api/"
+        },
+        "/admin/": {
+          "Proxy": "http://django-ninja-api:8000/admin/"
+        },
+        "/static/": {
+          "Proxy": "http://django-ninja-api:8000/static/"
+        },
         "/": {
-          "Proxy": "http://127.0.0.1:80"
+          "Path": "/srv/site"
         }
       }
     }

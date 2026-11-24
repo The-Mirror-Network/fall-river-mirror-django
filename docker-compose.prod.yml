@@ -1,7 +1,7 @@
 services:
   django-ninja-gateway:
     profiles: [django-ninja-prod]
-    network_mode: bridge
+    network_mode: !reset null
     networks:
       - fr-mirror-bridge
       - default

@@ -1,0 +1,15 @@
+# Staging is the prod Django stack without Caddy.
+# Tailscale terminates HTTPS, serves the built site, and forwards /api, /admin, and /static to Django.
+services:
+  tailscale-django:
+    environment:
+      TS_EXTRA_ARGS: "--accept-dns=false --hostname=django-mirror"
+    volumes:
+      - fall-river-mirror_tailscale_state:/var/lib/tailscale
+      - ./tailscale/serve:/config
+      - django_ninja_static:/srv/site:ro
+
+volumes:
+  fall-river-mirror_tailscale_state:
+    external: true
+    name: fall-river-mirror_tailscale_state
