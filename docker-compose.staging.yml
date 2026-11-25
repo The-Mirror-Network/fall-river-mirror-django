@@ -3,7 +3,7 @@
 services:
   tailscale-django:
     environment:
-      TS_EXTRA_ARGS: "--accept-dns=false --hostname=django-mirror"
+      TS_SERVE_CONFIG: /config/serve-staging.json
     volumes:
       - fall-river-mirror_tailscale_state:/var/lib/tailscale
       - ./tailscale/serve:/config

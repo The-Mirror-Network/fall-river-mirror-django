@@ -7,3 +7,11 @@ services:
     environment:
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: "*"
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+
+  tailscale-django:
+    profiles: [django-ninja-dev, django-ninja-prod]
+    environment:
+      TS_SERVE_CONFIG: /config/serve-dev.json
+    volumes:
+      - django_ninja_static:/srv/site:ro

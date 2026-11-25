@@ -58,7 +58,7 @@ ANTHROPIC_API_KEY=<your-key>
 CADDYFILE_PATH=./django-ninja/Caddyfile.staging
 ```
 
-**Note**: Update `tailscale/serve/serve.json` to match your `TAILSCALE_MAGICDNS_HOSTNAME` if needed.
+**Note**: Staging Serve uses `tailscale/serve/serve-staging.json` (must match `TAILSCALE_MAGICDNS_HOSTNAME`). Dev prod-sim uses `serve-dev.json` and `django-mirror-dev` — a separate Tailscale node.
 
 ### 3. Start the Stack
 
