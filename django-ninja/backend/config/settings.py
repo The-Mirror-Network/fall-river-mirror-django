@@ -137,3 +137,6 @@ if not _apple_key and _apple_key_path:
         _apple_key = ""
 OAUTH_APPLE_PRIVATE_KEY = _apple_key
 
+# Image cache TTL (seconds). Default 30 days for immutable art blobs.
+# Set to 0 in dev to disable caching for testing.
+IMAGE_CACHE_MAX_AGE = int(os.environ.get("IMAGE_CACHE_MAX_AGE", str(30 * 24 * 60 * 60)))

@@ -682,7 +682,25 @@ def get_article(request, slug: str):
 
 @api.get("/image/{art_id}", tags=["newspaper"])
 def get_art_image(request, art_id: int):
+    from django.conf import settings
+    from django.utils.http import http_date
+    
     art = Art.objects.filter(id=art_id).first()
     if art is None or not art.image_data:
         raise HttpError(404, "Image not found")
-    return HttpResponse(art.image_data, content_type="image/png")
+    
+    response = HttpResponse(art.image_data, content_type="image/png")
+    
+    # Set cache headers for successful image responses
+    max_age = getattr(settings, "IMAGE_CACHE_MAX_AGE", 30 * 24 * 60 * 60)
+    if max_age > 0:
+        response["Cache-Control"] = f"public, max-age={max_age}, immutable"
+    else:
+        # Dev mode: allow caching but require revalidation
+        response["Cache-Control"] = "public, max-age=0, must-revalidate"
+    
+    # Add Last-Modified header for conditional requests (ETag alternative)
+    if art.created_at:
+        response["Last-Modified"] = http_date(art.created_at.timestamp())
+    
+    return response
