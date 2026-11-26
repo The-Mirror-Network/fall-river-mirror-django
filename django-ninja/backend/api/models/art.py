@@ -33,6 +33,7 @@ class Art(models.Model):
         related_name="artworks",
     )
     created_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "art"
