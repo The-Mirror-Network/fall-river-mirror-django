@@ -233,6 +233,15 @@ export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
           Facebook in the server settings.
         </p>
       ) : null}
+
+      <p className="mt-8 text-center">
+        <a
+          href="/admin/login/"
+          className="font-serif text-sm text-muted-foreground underline hover:text-foreground"
+        >
+          Staff sign in
+        </a>
+      </p>
     </div>
   );
 }

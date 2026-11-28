@@ -147,8 +147,8 @@ SITE_ID = 1
 
 # django-allauth (email login by one-time code)
 AUTHENTICATION_BACKENDS = [
-    "django.contrib.auth.backends.ModelBackend",
-    "allauth.account.auth_backends.AuthenticationBackend",
+    "api.auth_backends.EmailOrUsernameBackend",
+    "api.auth_backends.SafeAllauthBackend",
 ]
 
 ACCOUNT_LOGIN_METHODS = {"email"}
