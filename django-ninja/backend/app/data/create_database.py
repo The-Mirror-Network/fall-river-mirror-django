@@ -1982,11 +1982,14 @@ class Database:
         self._log_operation("update_art_image", operation_details)
 
         try:
+            from datetime import datetime
+            
+            updated_at = datetime.now().isoformat()
             self.cursor.execute(
                 """UPDATE art 
-                   SET prompt = ?, image_data = ?, medium = ?, aesthetic = ?, model = ?
+                   SET prompt = ?, image_data = ?, medium = ?, aesthetic = ?, model = ?, updated_at = ?
                    WHERE id = ?""",
-                (prompt, image_data, medium, aesthetic, model, art_id),
+                (prompt, image_data, medium, aesthetic, model, updated_at, art_id),
             )
             self.conn.commit()
             updated = self.cursor.rowcount > 0

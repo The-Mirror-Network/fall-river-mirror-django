@@ -913,7 +913,13 @@ class PostgresDatabase:
         aesthetic: Optional[str] = None,
         model: Optional[str] = None,
     ) -> bool:
-        updates = {"prompt": prompt or "", "image_data": image_data}
+        from django.utils import timezone
+        
+        updates = {
+            "prompt": prompt or "",
+            "image_data": image_data,
+            "updated_at": timezone.now(),  # Explicit: QuerySet.update bypasses auto_now
+        }
         if medium is not None:
             updates["medium"] = medium
         if aesthetic is not None:

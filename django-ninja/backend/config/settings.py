@@ -137,3 +137,8 @@ if not _apple_key and _apple_key_path:
         _apple_key = ""
 OAUTH_APPLE_PRIVATE_KEY = _apple_key
 
+# Image cache TTL (seconds) for VERSIONED image URLs (?v= param).
+# Default: 1 year (31536000) for cache-busting versioned URLs.
+# Unversioned URLs always get short cache (300s) regardless of this setting.
+# Set to 0 in dev to disable long-lived caching for testing.
+IMAGE_CACHE_MAX_AGE = int(os.environ.get("IMAGE_CACHE_MAX_AGE", str(365 * 24 * 60 * 60)))
