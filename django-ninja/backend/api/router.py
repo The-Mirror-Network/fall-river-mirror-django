@@ -682,7 +682,41 @@ def get_article(request, slug: str):
 
 @api.get("/image/{art_id}", tags=["newspaper"])
 def get_art_image(request, art_id: int):
+    from django.conf import settings
+    from django.utils.http import http_date
+    
     art = Art.objects.filter(id=art_id).first()
     if art is None or not art.image_data:
         raise HttpError(404, "Image not found")
-    return HttpResponse(art.image_data, content_type="image/png")
+    
+    response = HttpResponse(art.image_data, content_type="image/png")
+    
+    # Check if request has version parameter (cache-busting)
+    version_param = request.GET.get("v")
+    has_version = version_param is not None
+    
+    # Versioned requests: long-lived immutable cache
+    # Unversioned requests (legacy/direct links): short cache with revalidation
+    if has_version:
+        # Cache-busting version param present: safe to cache immutably
+        max_age = getattr(settings, "IMAGE_CACHE_MAX_AGE", 365 * 24 * 60 * 60)  # 1 year default
+        if max_age > 0:
+            response["Cache-Control"] = f"public, max-age={max_age}, immutable"
+        else:
+            # Dev mode: even versioned requests get short cache
+            response["Cache-Control"] = "public, max-age=0, must-revalidate"
+    else:
+        # No version param: short cache with revalidation (legacy/direct links)
+        response["Cache-Control"] = "public, max-age=300, must-revalidate"  # 5 minutes
+    
+    # Add Last-Modified and ETag from updated_at (for conditional requests)
+    if hasattr(art, "updated_at") and art.updated_at:
+        response["Last-Modified"] = http_date(art.updated_at.timestamp())
+        # ETag: art_id-timestamp for uniqueness
+        response["ETag"] = f'"{art.pk}-{int(art.updated_at.timestamp())}"'
+    elif art.created_at:
+        # Fallback to created_at if updated_at not available (migration in progress)
+        response["Last-Modified"] = http_date(art.created_at.timestamp())
+        response["ETag"] = f'"{art.pk}-{int(art.created_at.timestamp())}"'
+    
+    return response
