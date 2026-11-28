@@ -1,7 +1,7 @@
 from datetime import date
 from unittest.mock import patch
 
-from django.test import Client, SimpleTestCase
+from django.test import Client, SimpleTestCase, TestCase
 
 from api.chat_gate import CHAT_GATE_COOKIE, signed_chat_cookie
 
@@ -326,21 +326,25 @@ class BanterTests(SimpleTestCase):
         self.assertIn("stories", (text or "").lower())
 
 
-class ChatApiTests(SimpleTestCase):
+class ChatApiTests(TestCase):
     def setUp(self):
         super().setUp()
-        self.client.cookies[CHAT_GATE_COOKIE] = signed_chat_cookie(
-            "tester@example.com"
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username="tester@example.com",
+            email="tester@example.com",
         )
+        self.client.force_login(self.user)
 
-    def test_chat_requires_email(self):
+    def test_chat_requires_authentication(self):
         response = Client().post(
             "/api/chat",
             data={"q": "hi"},
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 401)
-        self.assertEqual(response.json()["error"], "Email required to use chat.")
+        self.assertEqual(response.json()["error"], "Sign in to use chat.")
 
     def test_empty_query_prompts(self):
         response = self.client.post(

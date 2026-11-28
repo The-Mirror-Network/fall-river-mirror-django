@@ -67,19 +67,21 @@ class ChatGateApiTests(TestCase):
         self.assertTrue(body["unlocked"])
         self.assertEqual(body["email"], "reader@example.com")
 
-    def test_chat_without_cookie_is_401(self):
+    def test_chat_without_auth_is_401(self):
         response = self.client.post(
             "/api/chat",
             data={"q": "hi"},
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 401)
-        self.assertEqual(response.json()["error"], "Email required to use chat.")
+        self.assertEqual(response.json()["error"], "Sign in to use chat.")
 
-    def test_chat_with_cookie_empty_query_is_200(self):
-        self.client.cookies[CHAT_GATE_COOKIE] = signed_chat_cookie(
-            "tester@example.com"
+    def test_chat_with_authenticated_user_empty_query_is_200(self):
+        user = User.objects.create_user(
+            username="tester@example.com",
+            email="tester@example.com",
         )
+        self.client.force_login(user)
         response = self.client.post(
             "/api/chat",
             data={"q": ""},
@@ -103,3 +105,60 @@ class ChatGateHelperTests(TestCase):
         self.assertEqual(user.email, "reader@example.com")
         self.assertNotEqual(user.username, "reader@example.com")
         self.assertFalse(user.has_usable_password())
+
+
+class ChatAuthenticationTests(TestCase):
+    """Tests for authenticated chat access."""
+
+    def test_authenticated_user_can_use_chat(self):
+        user = User.objects.create_user(
+            username="chatuser@example.com",
+            email="chatuser@example.com",
+        )
+        self.client.force_login(user)
+        response = self.client.post(
+            "/api/chat",
+            data={"q": "hi"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["answer"].startswith("Hi."))
+
+    def test_gate_status_authenticated(self):
+        user = User.objects.create_user(
+            username="authuser@example.com",
+            email="authuser@example.com",
+        )
+        self.client.force_login(user)
+        response = self.client.get("/api/chat/gate")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["unlocked"])
+        self.assertEqual(body["email"], "authuser@example.com")
+
+    def test_gate_status_unauthenticated(self):
+        response = self.client.get("/api/chat/gate")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertFalse(body["unlocked"])
+
+    def test_chat_with_session_ignores_cookie(self):
+        """Authenticated session takes precedence over cookie."""
+        user = User.objects.create_user(
+            username="session@example.com",
+            email="session@example.com",
+        )
+        self.client.force_login(user)
+        # Set a different email in the cookie
+        self.client.cookies[CHAT_GATE_COOKIE] = signed_chat_cookie(
+            "different@example.com"
+        )
+        response = self.client.post(
+            "/api/chat",
+            data={"q": "hi"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["answer"].startswith("Hi."))
