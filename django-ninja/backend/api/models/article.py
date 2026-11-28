@@ -152,7 +152,9 @@ class Article(models.Model):
             return ""
         if art.image_url:
             return art.image_url
-        return f"/api/image/{art.pk}"
+        # Cache-busting version parameter from updated_at timestamp
+        version = int(art.updated_at.timestamp()) if hasattr(art, "updated_at") and art.updated_at else art.pk
+        return f"/api/image/{art.pk}?v={version}"
 
     def section_label(self) -> str:
         if self.article_type_id and self.article_type:

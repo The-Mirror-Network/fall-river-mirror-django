@@ -61,12 +61,27 @@ export function deskLabel(category: string): string {
   return value;
 }
 
+/**
+ * Format a date as MM-DD-YYYY in America/New_York timezone.
+ * Editorial timezone convention: the newspaper's "today" is always Eastern Time,
+ * regardless of server/container TZ.
+ */
 export function formatNumericDate(value: Date | string): string {
   const date = value instanceof Date ? value : parseMeetingDate(String(value));
   if (!date || Number.isNaN(date.getTime())) return "";
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const year = date.getFullYear();
+  
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  
+  const parts = formatter.formatToParts(date);
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  const day = parts.find((p) => p.type === "day")?.value ?? "01";
+  const year = parts.find((p) => p.type === "year")?.value ?? "2000";
+  
   return `${month}-${day}-${year}`;
 }
 
@@ -75,6 +90,7 @@ export function formatPublishedDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleDateString("en-US", {
+    timeZone: "America/New_York",
     weekday: "long",
     month: "long",
     day: "numeric",
@@ -87,13 +103,21 @@ export function formatShortDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleDateString("en-US", {
+    timeZone: "America/New_York",
     month: "short",
     day: "numeric",
     year: "numeric",
   });
 }
 
-/** Parse transcript meeting_date values (usually MM-DD-YYYY). */
+/**
+ * Parse transcript meeting_date values (usually MM-DD-YYYY).
+ * 
+ * Date convention: meeting_date and similar fields store calendar dates without
+ * time-of-day info. We parse them as Date objects at noon ET to avoid off-by-one
+ * errors when formatting in different timezones. Instant fields like published_at
+ * use full ISO-8601 timestamps and are formatted in ET via timeZone option.
+ */
 function parseMeetingDate(raw: string): Date | null {
   const value = raw?.trim();
   if (!value) return null;
@@ -103,15 +127,7 @@ function parseMeetingDate(raw: string): Date | null {
     const month = Number(mdy[1]);
     const day = Number(mdy[2]);
     const year = Number(mdy[3]);
-    const date = new Date(year, month - 1, day);
-    if (
-      !Number.isNaN(date.getTime()) &&
-      date.getFullYear() === year &&
-      date.getMonth() === month - 1 &&
-      date.getDate() === day
-    ) {
-      return date;
-    }
+    return new Date(Date.UTC(year, month - 1, day, 12));
   }
 
   const iso = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -119,8 +135,7 @@ function parseMeetingDate(raw: string): Date | null {
     const year = Number(iso[1]);
     const month = Number(iso[2]);
     const day = Number(iso[3]);
-    const date = new Date(year, month - 1, day);
-    if (!Number.isNaN(date.getTime())) return date;
+    return new Date(Date.UTC(year, month - 1, day, 12));
   }
 
   const fallback = new Date(value);
@@ -131,6 +146,7 @@ export function formatMeetingDate(raw: string): string {
   const date = parseMeetingDate(raw);
   if (!date) return raw?.trim() ?? "";
   return date.toLocaleDateString("en-US", {
+    timeZone: "America/New_York",
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -141,6 +157,7 @@ export function formatMeetingDateLong(raw: string): string {
   const date = parseMeetingDate(raw);
   if (!date) return raw?.trim() ?? "";
   return date.toLocaleDateString("en-US", {
+    timeZone: "America/New_York",
     weekday: "long",
     month: "long",
     day: "numeric",

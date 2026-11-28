@@ -51,17 +51,40 @@ def providers(request):
 
 @router.get("/me", response=MeOut)
 def me(request):
+    """
+    Current user identity.
+    
+    Supports both social login (api/oauth.py) and allauth email login.
+    Response shape must stay stable for the frontend AuthCta.
+    """
     user = request.user
     if not user.is_authenticated:
-        return MeOut(authenticated=False)
+        response = MeOut(authenticated=False)
+        # Set Cache-Control for authenticated check
+        from django.http import JsonResponse
+        json_response = JsonResponse(response.dict())
+        json_response["Cache-Control"] = "private, no-store"
+        return json_response
+    
     identity = user.social_identities.order_by("id").first()
     display = user.get_full_name().strip() or user.email or user.username
-    return MeOut(
+    
+    # Provider: OAuth provider (github, google, etc.) or "email" for allauth
+    provider = identity.provider if identity else ""
+    if not provider and user.email:
+        # Allauth email login (no social identity)
+        provider = "email"
+    
+    response = MeOut(
         authenticated=True,
         email=user.email or "",
         display_name=display,
-        provider=identity.provider if identity else "",
+        provider=provider,
     )
+    from django.http import JsonResponse
+    json_response = JsonResponse(response.dict())
+    json_response["Cache-Control"] = "private, no-store"
+    return json_response
 
 
 @router.post("/logout", response=LogoutOut)
