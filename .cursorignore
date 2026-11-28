@@ -1,3 +1,40 @@
-# JS build output and dependencies
+# Dependencies
 node_modules/
+**/node_modules/
+
+# Build / cache output
 dist/
+**/dist/
+.astro/
+**/.astro/
+.next/
+build/
+coverage/
+htmlcov/
+
+# Python
+__pycache__/
+**/.venv/
+**/venv/
+**/venv-staging/
+**/.mypy_cache/
+**/.ruff_cache/
+.pytest_cache/
+
+# Coverage artifacts
+.coverage
+.coverage.*
+
+# Data / logs / media
+typesense-data/
+logs/
+**/*.db
+**/*.sqlite3
+**/media/pdfs/
+
+# Secrets (keep examples visible)
+.env
+.env.*
+!.env.sample
+!.env.prod.example
+!.env.staging.example
