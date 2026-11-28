@@ -144,7 +144,7 @@ def _finish_oauth(
         user = login_from_profile(profile)
     except (BadSignature, SignatureExpired, OAuthError, ValueError, KeyError):
         return HttpResponseRedirect("/signin/?error=oauth")
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    login(request, user, backend="api.auth_backends.EmailOrUsernameBackend")
     touch_reader(user)
     response = HttpResponseRedirect(safe_next(payload.get("n")))
     if user.email:
