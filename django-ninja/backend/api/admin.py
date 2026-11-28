@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
+from api.admin_site import EmailOrUsernameAdminSite
 from api.models import (
     AgendaChunk,
     Anchor,
@@ -24,6 +25,10 @@ from api.models.category import UNCATEGORIZED_NAME
 
 User = get_user_model()
 
+# Replace default admin site with custom site
+admin.site = EmailOrUsernameAdminSite()
+admin.sites.site = admin.site
+
 
 class UserProfileInline(admin.StackedInline):
     model = UserProfile
@@ -35,7 +40,7 @@ class UserAdmin(BaseUserAdmin):
     inlines = (UserProfileInline,)
 
 
-admin.site.unregister(User)
+# Register User with custom admin
 admin.site.register(User, UserAdmin)
 
 
