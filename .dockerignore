@@ -8,3 +8,14 @@ app/data/*.db
 app/data/*.sqlite*
 typesense-data
 youtube_cookies.txt
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.astro/
+venv/
+venv-staging/
+.venv/
+.coverage
+htmlcov/
+.pytest_cache/
