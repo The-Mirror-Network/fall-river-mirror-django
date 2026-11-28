@@ -235,12 +235,7 @@ export function CivicChat() {
     >
       <div className="civic-chat-shell flex min-h-0 flex-1 flex-col">
         {gate === "locked" ? (
-          <form
-            action="/api/chat/gate"
-            method="POST"
-            onSubmit={onUnlock}
-            className="civic-chat-gate"
-          >
+          <div className="civic-chat-gate">
             <article className="civic-chat-bubble civic-chat-bubble-bot max-w-[85%] px-4 py-3">
               <p className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-brand">
                 FRJ1
@@ -249,44 +244,21 @@ export function CivicChat() {
                 Ask about votes, budgets, or agenda items.
               </p>
             </article>
-            <label
-              htmlFor={emailFieldId}
-              className="font-sans text-xs font-semibold uppercase tracking-[0.14em]"
-            >
-              Email
-            </label>
-            <p id={emailHintId} className="font-sans text-sm text-muted-foreground">
-              Leave your email to use chat.
+            <p className="font-sans text-sm text-muted-foreground">
+              Sign in to use chat.
             </p>
-            <input
-              id={emailFieldId}
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              enterKeyHint="done"
-              aria-describedby={emailHintId}
-              aria-errormessage={emailErrorId}
-              aria-invalid={emailInvalid || undefined}
-              onBlur={(event) => syncEmailValidity(event.currentTarget)}
-              onInput={(event) => syncEmailValidity(event.currentTarget)}
-              className="civic-chat-control h-12 w-full px-3 py-2 text-base outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-            />
-            <div id={emailErrorId} className="civic-chat-gate-error">
-              Enter a valid email.
-            </div>
             {gateError ? (
-              <p className="font-sans text-sm text-destructive" role="alert">
+              <p className="mt-2 font-sans text-sm text-destructive" role="alert">
                 {gateError}
               </p>
             ) : null}
-            <Button
-              type="submit"
-              className="mt-2 h-12 self-start rounded-none border-2 border-chrome px-4 font-sans text-sm font-semibold uppercase tracking-[0.14em] shadow-[2px_2px_0_0_var(--chrome)]"
+            <a
+              href="/signin/?next=/chat/"
+              className="mt-2 inline-flex h-12 items-center rounded-none border-2 border-chrome px-4 font-sans text-sm font-semibold uppercase tracking-[0.14em] shadow-[2px_2px_0_0_var(--chrome)] no-underline"
             >
-              Open chat
-            </Button>
-          </form>
+              Sign in
+            </a>
+          </div>
         ) : null}
         {gate === "loading" ? (
           <p className="px-3 py-4 font-sans text-sm text-muted-foreground">Checking chat access.</p>

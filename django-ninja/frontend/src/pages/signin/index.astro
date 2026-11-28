@@ -3,6 +3,7 @@ import Layout from "@/layouts/Layout.astro";
 import { SignInOptions } from "@/components/blocks/sign-in-options";
 
 const error = Astro.url.searchParams.get("error") ?? "";
+const next = Astro.url.searchParams.get("next") ?? "";
 ---
 
 <Layout title="Sign in — Fall River Mirror">
@@ -11,6 +12,6 @@ const error = Astro.url.searchParams.get("error") ?? "";
     <p class="nyt-dek mt-5 text-lg text-muted-foreground">
       Enter your email to receive a one-time code, or use GitHub, Google, Apple, or Facebook.
     </p>
-    <SignInOptions client:load error={error} />
+    <SignInOptions client:load error={error} next={next} />
   </article>
 </Layout>

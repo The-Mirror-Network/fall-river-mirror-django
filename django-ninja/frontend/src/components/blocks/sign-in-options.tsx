@@ -18,6 +18,7 @@ import {
 
 type SignInOptionsProps = {
   error?: string;
+  next?: string;
 };
 
 const ERRORS: Record<string, string> = {
@@ -25,7 +26,7 @@ const ERRORS: Record<string, string> = {
   oauth: "That sign-in option is not available yet, or the provider sent us back empty-handed.",
 };
 
-export function SignInOptions({ error = "" }: SignInOptionsProps) {
+export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
   const [me, setMe] = useState<AuthMe | null>(null);
   const [providers, setProviders] = useState<AuthProviders | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,7 +93,7 @@ export function SignInOptions({ error = "" }: SignInOptionsProps) {
 
     try {
       await verifyEmailCode(email, code);
-      window.location.assign("/");
+      window.location.assign(next || "/");
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Invalid or expired code."
@@ -205,11 +206,14 @@ export function SignInOptions({ error = "" }: SignInOptionsProps) {
       <ul className="flex flex-col gap-3">
         {AUTH_PROVIDERS.map((provider) => {
           const ready = providers?.[provider.id] ?? false;
+          const href = next
+            ? `${providerStartHref(provider.id)}&next=${encodeURIComponent(next)}`
+            : providerStartHref(provider.id);
           return (
             <li key={provider.id}>
               {ready ? (
                 <a
-                  href={providerStartHref(provider.id)}
+                  href={href}
                   className="hard-shadow flex h-12 w-full items-center justify-center font-sans text-sm font-semibold uppercase tracking-[0.14em]"
                 >
                   {provider.label}
@@ -229,6 +233,15 @@ export function SignInOptions({ error = "" }: SignInOptionsProps) {
           Facebook in the server settings.
         </p>
       ) : null}
+
+      <p className="mt-8 text-center">
+        <a
+          href="/admin/login/"
+          className="font-serif text-sm text-muted-foreground underline hover:text-foreground"
+        >
+          Staff sign in
+        </a>
+      </p>
     </div>
   );
 }
