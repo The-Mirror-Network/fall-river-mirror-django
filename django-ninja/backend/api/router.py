@@ -434,6 +434,8 @@ def retrieve_records(request, payload: RetrieveIn):
 
 @api.get("/chat/gate", response=ChatGateOut, tags=["rag"])
 def chat_gate_status(request):
+    if request.user.is_authenticated:
+        return ChatGateOut(unlocked=True, email=request.user.email or "")
     email = chat_gate_email(request) or ""
     return ChatGateOut(unlocked=bool(email), email=email)
 
@@ -456,11 +458,11 @@ def chat_gate_unlock(request, payload: ChatGateIn):
 
 @api.post("/chat", response={200: ChatOut, 401: ChatOut, 503: ChatOut}, tags=["rag"])
 def chat(request, payload: ChatIn):
-    if not chat_gate_email(request):
+    if not request.user.is_authenticated:
         return 401, ChatOut(
             answer="",
             items=[],
-            error="Email required to use chat.",
+            error="Sign in to use chat.",
         )
     question = (payload.q or "").strip()
     if not question:
