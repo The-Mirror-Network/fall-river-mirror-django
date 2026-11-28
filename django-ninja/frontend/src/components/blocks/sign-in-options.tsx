@@ -10,6 +10,11 @@ import {
   type AuthMe,
   type AuthProviders,
 } from "@/lib/auth";
+import {
+  requestEmailCode,
+  verifyEmailCode,
+  getCsrfToken,
+} from "@/lib/email-auth";
 
 type SignInOptionsProps = {
   error?: string;
@@ -24,6 +29,10 @@ export function SignInOptions({ error = "" }: SignInOptionsProps) {
   const [me, setMe] = useState<AuthMe | null>(null);
   const [providers, setProviders] = useState<AuthProviders | null>(null);
   const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +68,39 @@ export function SignInOptions({ error = "" }: SignInOptionsProps) {
     }
   }
 
+  async function onRequestCode(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg("");
+    setBusy(true);
+
+    try {
+      await requestEmailCode(email);
+      setStep("code");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to send code. Try again."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onVerifyCode(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg("");
+    setBusy(true);
+
+    try {
+      await verifyEmailCode(email, code);
+      window.location.assign("/");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Invalid or expired code."
+      );
+      setBusy(false);
+    }
+  }
+
   if (me?.authenticated) {
     return (
       <div className="mt-8">
@@ -84,6 +126,82 @@ export function SignInOptions({ error = "" }: SignInOptionsProps) {
           {ERRORS[error]}
         </p>
       ) : null}
+      {errorMsg ? (
+        <p className="mb-6 font-serif text-base text-destructive" role="alert">
+          {errorMsg}
+        </p>
+      ) : null}
+
+      {step === "email" ? (
+        <form onSubmit={onRequestCode} className="mb-6">
+          <label className="mb-2 block font-sans text-sm font-semibold uppercase tracking-[0.14em]">
+            Email
+          </label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className="mb-3 w-full border border-gray-300 px-4 py-2 font-serif"
+            placeholder="you@example.com"
+            disabled={busy}
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className="hard-shadow flex h-12 w-full items-center justify-center font-sans text-sm font-semibold uppercase tracking-[0.14em]"
+          >
+            {busy ? "Sending..." : "Email me a code"}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={onVerifyCode} className="mb-6">
+          <p className="mb-3 font-serif text-base">
+            Check your email for a code (expires in 3 minutes).
+          </p>
+          <label className="mb-2 block font-sans text-sm font-semibold uppercase tracking-[0.14em]">
+            Code
+          </label>
+          <input
+            type="text"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            required
+            className="mb-3 w-full border border-gray-300 px-4 py-2 font-mono text-lg"
+            placeholder="123456"
+            disabled={busy}
+            autoComplete="one-time-code"
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className="hard-shadow mb-3 flex h-12 w-full items-center justify-center font-sans text-sm font-semibold uppercase tracking-[0.14em]"
+          >
+            {busy ? "Verifying..." : "Verify code"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setStep("email");
+              setCode("");
+              setErrorMsg("");
+            }}
+            className="font-serif text-sm underline"
+            disabled={busy}
+          >
+            Use a different email
+          </button>
+        </form>
+      )}
+
+      <div className="mb-4 flex items-center gap-3">
+        <div className="flex-1 border-t border-gray-300" />
+        <span className="font-sans text-xs uppercase tracking-wider text-muted-foreground">
+          Or continue with
+        </span>
+        <div className="flex-1 border-t border-gray-300" />
+      </div>
+
       <ul className="flex flex-col gap-3">
         {AUTH_PROVIDERS.map((provider) => {
           const ready = providers?.[provider.id] ?? false;

@@ -21,6 +21,10 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.sites",
+    "allauth",
+    "allauth.account",
+    "allauth.headless",
     "corsheaders",
     "api.apps.ApiConfig",
 ]
@@ -33,6 +37,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -136,4 +141,57 @@ if not _apple_key and _apple_key_path:
     except OSError:
         _apple_key = ""
 OAUTH_APPLE_PRIVATE_KEY = _apple_key
+
+# django.contrib.sites (required by allauth)
+SITE_ID = 1
+
+# django-allauth (email login by one-time code)
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
+
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*"]  # Email only, no password for readers
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_EMAIL_VERIFICATION = "optional"
+ACCOUNT_LOGIN_BY_CODE_ENABLED = True
+ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 3
+ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 180
+ACCOUNT_PREVENT_ENUMERATION = True
+ACCOUNT_RATE_LIMITS = {
+    "login_failed": "5/5m/key",
+    "request_code": "3/5m/ip",
+}
+ACCOUNT_ADAPTER = "api.allauth_adapter.AccountAdapter"
+
+# 30-day sessions
+SESSION_COOKIE_AGE = 2592000  # 30 days in seconds
+SESSION_SAVE_EVERY_REQUEST = False
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_NAME = "frm_session"
+
+# CSRF
+CSRF_COOKIE_HTTPONLY = False  # JS needs to read it for headless fetch
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_USE_SESSIONS = False
+
+# Proxy headers (Caddy / Tailscale Serve)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
+_trusted_proxy_count = os.environ.get("ALLAUTH_TRUSTED_PROXY_COUNT", "")
+if _trusted_proxy_count:
+    try:
+        ALLAUTH_TRUSTED_PROXY_COUNT = int(_trusted_proxy_count)
+    except ValueError:
+        pass
+
+# Email backend (console in dev, locmem in tests, configurable for prod)
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@fallrivermirror.com")
 

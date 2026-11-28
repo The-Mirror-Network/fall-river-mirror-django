@@ -9,8 +9,7 @@ const error = Astro.url.searchParams.get("error") ?? "";
   <article class="mx-auto max-w-md">
     <h1 class="nyt-headline-page">Sign in / Sign up</h1>
     <p class="nyt-dek mt-5 text-lg text-muted-foreground">
-      Use GitHub, Google, Apple, or Facebook. Same buttons for a first visit or
-      a return.
+      Enter your email to receive a one-time code, or use GitHub, Google, Apple, or Facebook.
     </p>
     <SignInOptions client:load error={error} />
   </article>
