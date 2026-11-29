@@ -1,8 +1,8 @@
 #!/bin/sh
 set -e
 
-echo "Running migrations..."
-python manage.py migrate --noinput
+# Schema changes are applied on purpose:
+#   python manage.py migrate --noinput
 
 if [ "${DJANGO_DEBUG:-0}" = "0" ]; then
     echo "Collecting static files..."
