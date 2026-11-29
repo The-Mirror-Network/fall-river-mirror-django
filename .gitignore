@@ -1,6 +1,9 @@
 .env
 .env.dev
 .env.production
+.env.prod
+.coverage
+.coverage.*
 fr-mirror.db
 .pytest_cache/
 
@@ -22,6 +25,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 /vendor/*
+htmlcov/
 
 # Typesense bind-mounted data (docker-compose)
 typesense-data/
