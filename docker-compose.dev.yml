@@ -10,6 +10,7 @@ services:
       - ./django-ninja/backend:/app
       - .:/code:ro
     environment:
+      DJANGO_ENVIRONMENT: dev
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: "*"
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}

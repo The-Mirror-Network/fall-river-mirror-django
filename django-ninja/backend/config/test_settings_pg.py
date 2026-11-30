@@ -3,6 +3,8 @@
 import os
 from .settings import *  # noqa
 
+DJANGO_ENVIRONMENT = "test"
+
 # Use PostgreSQL for tests (required for pgvector)
 DATABASES = {
     "default": {

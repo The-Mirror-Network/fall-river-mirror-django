@@ -50,13 +50,36 @@ _TOKEN_FIELDS = ("prompt", "cached", "output", "total")
 _VALID_BACKENDS = frozenset({"off", "files", "postgres"})
 _DEFAULT_PAYLOAD_MAX_BYTES = 8 * 1024 * 1024  # 8 MiB compressed
 
-# Optional correlation ids for the current pipeline HTTP run / article.
+# Optional correlation ids for the current pipeline HTTP run / article / video.
 _ctx_pipeline_run_id: ContextVar[Optional[str]] = ContextVar(
     "pipeline_log_pipeline_run_id", default=None
 )
 _ctx_article_id: ContextVar[Optional[int]] = ContextVar(
     "pipeline_log_article_id", default=None
 )
+_ctx_youtube_id: ContextVar[Optional[str]] = ContextVar(
+    "pipeline_log_youtube_id", default=None
+)
+
+
+class EnvironmentLogPrefixFilter(logging.Filter):
+    """Prepend ``[<env>]`` / ``[yt=…]`` to pipeline logger messages."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        from app.django_environment import get_django_environment, pipeline_log_prefix
+
+        env = get_django_environment()
+        msg = record.msg
+        if isinstance(msg, str) and msg.startswith(f"[{env}]"):
+            return True
+        if isinstance(msg, str):
+            record.msg = (
+                f"{pipeline_log_prefix(youtube_id=get_context_youtube_id())} {msg}"
+            )
+        return True
+
+
+logger.addFilter(EnvironmentLogPrefixFilter())
 
 
 @contextmanager
@@ -64,6 +87,7 @@ def pipeline_log_context(
     *,
     pipeline_run_id: Optional[str] = None,
     article_id: Optional[int] = None,
+    youtube_id: Optional[str] = None,
 ) -> Iterator[None]:
     """Bind optional correlation ids for writers in this context."""
     tokens = []
@@ -71,14 +95,18 @@ def pipeline_log_context(
         tokens.append(_ctx_pipeline_run_id.set(str(pipeline_run_id)))
     if article_id is not None:
         tokens.append(_ctx_article_id.set(int(article_id)))
+    if youtube_id is not None:
+        tokens.append(_ctx_youtube_id.set(_safe(str(youtube_id), "unknown")))
     try:
         yield
     finally:
         for token in reversed(tokens):
-            if token.var is _ctx_pipeline_run_id:
-                _ctx_pipeline_run_id.reset(token)
-            else:
-                _ctx_article_id.reset(token)
+            token.var.reset(token)
+
+
+def get_context_youtube_id() -> Optional[str]:
+    """Return the youtube_id bound in :func:`pipeline_log_context`, if any."""
+    return _ctx_youtube_id.get()
 
 
 def _resolve_pipeline_run_id(explicit: Optional[str]) -> str:
@@ -398,15 +426,19 @@ def _write_call_log_postgres(
     pipeline_run_id: str = "",
     article_id: Optional[int] = None,
 ) -> Optional[str]:
+    yt_token = None
     try:
         if not _ensure_django_ready():
             return None
         from django.db import IntegrityError, transaction
 
         from api.models import PipelineDebugLog
+        from app.django_environment import get_django_environment
 
         safe_yt = _safe(youtube_id, "unknown")
         safe_kind = _safe(kind, "call")
+        environment = get_django_environment()
+        yt_token = _ctx_youtube_id.set(safe_yt)
         compressed, digest, uncompressed_len, compressed_len = compress_payload(
             payload
         )
@@ -433,6 +465,7 @@ def _write_call_log_postgres(
         metrics_subset = _call_log_metrics_subset(payload) or None
 
         fields = dict(
+            environment=environment,
             youtube_id=safe_yt,
             kind=safe_kind,
             label=_safe(label, "main"),
@@ -454,9 +487,10 @@ def _write_call_log_postgres(
             with transaction.atomic():
                 row = PipelineDebugLog.objects.create(**fields)
         except IntegrityError:
-            # Idempotent on (youtube_id, kind, payload_sha256) for extract/article.
+            # Idempotent on (environment, youtube_id, kind, payload_sha256).
             existing = (
                 PipelineDebugLog.objects.filter(
+                    environment=environment,
                     youtube_id=safe_yt,
                     kind=safe_kind,
                     payload_sha256=digest,
@@ -484,6 +518,9 @@ def _write_call_log_postgres(
             e,
         )
         return None
+    finally:
+        if yt_token is not None:
+            _ctx_youtube_id.reset(yt_token)
 
 
 def format_duration(seconds: Optional[float]) -> str:
@@ -598,25 +635,30 @@ def _write_metrics_postgres(
     pipeline_run_id: str = "",
     article_id: Optional[int] = None,
 ) -> Optional[str]:
-    """Upsert the single ``kind=metrics`` row for this youtube_id."""
+    """Upsert the single ``kind=metrics`` row for this env + youtube_id."""
+    yt_token = None
     try:
         if not _ensure_django_ready():
             return None
         from django.db import IntegrityError, transaction
 
         from api.models import PipelineDebugLog
+        from app.django_environment import get_django_environment
 
         safe_yt = _safe(youtube_id, "unknown")
+        environment = get_django_environment()
+        yt_token = _ctx_youtube_id.set(safe_yt)
 
         with transaction.atomic():
             base = PipelineDebugLog.objects.filter(
-                youtube_id=safe_yt, kind="metrics"
+                environment=environment, youtube_id=safe_yt, kind="metrics"
             )
             row = _locked_metrics_qs(base).first()
             if row is None:
                 # Race-safe create: unique constraint may reject a concurrent insert.
                 try:
                     row = PipelineDebugLog.objects.create(
+                        environment=environment,
                         youtube_id=safe_yt,
                         kind="metrics",
                         label="metrics",
@@ -662,6 +704,9 @@ def _write_metrics_postgres(
     except Exception as e:  # noqa: BLE001
         logger.warning("metrics write (postgres) failed yt=%s: %s", youtube_id, e)
         return None
+    finally:
+        if yt_token is not None:
+            _ctx_youtube_id.reset(yt_token)
 
 
 def _write_metrics(

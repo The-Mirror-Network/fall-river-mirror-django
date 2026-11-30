@@ -72,13 +72,19 @@ from app.data.enum_classes import (
 )
 from app.agent_kit.agents.extractors.gemma_nye import GemmaNye
 from app.agent_kit.utility_classes import run_logging
+from app.agent_kit.utility_classes.run_logging import (
+    EnvironmentLogPrefixFilter,
+    get_context_youtube_id,
+)
 from app.agent_kit.utility_classes.prompt_utilities import format_bracket_timestamp
 from app.agent_kit.utility_classes.video_jump_links import repair_video_jump_links
 from app.data.journalist_manager import JournalistManager
 from app.data.video_queue_manager import VideoQueueManager
+from app.django_environment import pipeline_log_prefix
 from app.services.image_service import ImageService
 
 logger = logging.getLogger(__name__)
+logger.addFilter(EnvironmentLogPrefixFilter())
 
 _PIPELINE_DEBUG_LOG = os.path.join("logs", "pipeline-debug.log")
 
@@ -88,8 +94,9 @@ def _append_pipeline_debug(message: str) -> None:
     try:
         os.makedirs("logs", exist_ok=True)
         ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        prefix = pipeline_log_prefix(youtube_id=get_context_youtube_id())
         with open(_PIPELINE_DEBUG_LOG, "a", encoding="utf-8") as f:
-            f.write(f"{ts} — {message}\n")
+            f.write(f"{ts} — {prefix} {message}\n")
     except OSError as e:
         logger.warning("Could not write pipeline debug log: %s", e)
 

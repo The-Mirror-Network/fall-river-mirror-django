@@ -2,6 +2,11 @@
 
 import os
 
+from app.django_environment import (
+    resolve_django_environment,
+    warn_invalid_django_environment,
+)
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-change-me")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = ["*"]
@@ -28,6 +33,11 @@ TIME_ZONE = "America/New_York"
 USE_I18N = False
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Deployment environment tag (same allow-list as config.settings).
+_raw_django_environment = os.environ.get("DJANGO_ENVIRONMENT")
+DJANGO_ENVIRONMENT = resolve_django_environment(_raw_django_environment)
+warn_invalid_django_environment(_raw_django_environment)
 
 # Per-video pipeline debug logs (writers also read these from os.environ).
 PIPELINE_LOG_BACKEND = os.environ.get("PIPELINE_LOG_BACKEND", "files")

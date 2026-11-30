@@ -12,6 +12,7 @@ from ninja.errors import HttpError
 
 from api.models import PipelineDebugLog
 from app.agent_kit.utility_classes.run_logging import decompress_payload_bytes
+from app.django_environment import get_django_environment
 
 router = Router(tags=["pipeline-debug-logs"])
 
@@ -20,6 +21,7 @@ class PipelineDebugLogMetaOut(Schema):
     """Metadata only — never includes the compressed payload blob."""
 
     id: int
+    environment: str
     youtube_id: str
     kind: str
     label: str
@@ -65,6 +67,7 @@ def _serialize_meta(row: PipelineDebugLog, *, include_metrics: bool) -> Pipeline
     has_payload = int(row.payload_bytes or 0) > 0
     return PipelineDebugLogMetaOut(
         id=row.pk,
+        environment=row.environment or "",
         youtube_id=row.youtube_id,
         kind=row.kind,
         label=row.label or "",
@@ -98,6 +101,7 @@ def _parse_dt(raw: Optional[str], *, label: str) -> Optional[datetime]:
 
 def _filtered_qs(
     *,
+    environment: Optional[str],
     youtube_id: Optional[str],
     kind: Optional[str],
     pipeline_run_id: Optional[str],
@@ -105,6 +109,11 @@ def _filtered_qs(
     created_before: Optional[str],
 ):
     qs = PipelineDebugLog.objects.all().defer("payload")
+    env = (environment or "").strip().lower() if environment is not None else ""
+    if not env:
+        env = get_django_environment()
+    if env != "all":
+        qs = qs.filter(environment=env)
     if youtube_id and youtube_id.strip():
         qs = qs.filter(youtube_id=youtube_id.strip())
     if kind and kind.strip():
@@ -126,6 +135,7 @@ def _filtered_qs(
 )
 def list_pipeline_debug_logs(
     request,
+    environment: Optional[str] = None,
     youtube_id: Optional[str] = None,
     kind: Optional[str] = None,
     pipeline_run_id: Optional[str] = None,
@@ -134,9 +144,14 @@ def list_pipeline_debug_logs(
     page: int = 1,
     page_size: int = 25,
 ):
-    """Paginated metadata list. Never returns payload blobs."""
+    """Paginated metadata list. Never returns payload blobs.
+
+    ``environment`` defaults to the current ``DJANGO_ENVIRONMENT``; pass
+    ``all`` to include every environment.
+    """
     _require_staff(request)
     qs = _filtered_qs(
+        environment=environment,
         youtube_id=youtube_id,
         kind=kind,
         pipeline_run_id=pipeline_run_id,

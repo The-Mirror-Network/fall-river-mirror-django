@@ -132,8 +132,11 @@ class PipelineProfiler:
                 (time.perf_counter() - self._received_perf) * 1000
             )
 
+        from app.django_environment import get_django_environment
+
         row = {
             "event": "pipeline_run",
+            "environment": get_django_environment(),
             "pipeline_run_id": self.pipeline_run_id,
             "requested_at": self.requested_at,
             "first_stage_at": self.first_stage_at,
