@@ -15,7 +15,7 @@ from api.clip_export import (
     uploads_from_request,
 )
 from api.chat_answer import write_answer
-from api.chat_gate import chat_gate_email, get_or_create_reader, normalize_email, set_chat_gate_cookie, touch_reader
+from api.chat_gate import get_or_create_reader, normalize_email, set_chat_gate_cookie, touch_reader
 from api.chat_plan import banter_reply, plan_question
 from api.comics import apply_kind_filter, article_kind, comic_cover_image_url, comic_panels_for, comic_q, is_comic
 from api.markets import cached_quotes
@@ -436,8 +436,7 @@ def retrieve_records(request, payload: RetrieveIn):
 def chat_gate_status(request):
     if request.user.is_authenticated:
         return ChatGateOut(unlocked=True, email=request.user.email or "")
-    email = chat_gate_email(request) or ""
-    return ChatGateOut(unlocked=bool(email), email=email)
+    return ChatGateOut(unlocked=False, email="")
 
 
 @api.post("/chat/gate", tags=["rag"])

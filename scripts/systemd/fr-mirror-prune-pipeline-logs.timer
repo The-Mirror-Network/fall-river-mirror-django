@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily archive of old pipeline debug logs (4:30am Eastern)
+
+[Timer]
+# After the overnight pipeline window, before the daytime regenerate window.
+OnCalendar=*-*-* 04:30:00 America/New_York
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

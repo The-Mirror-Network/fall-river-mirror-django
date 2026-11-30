@@ -667,7 +667,7 @@ Install test dependencies first if needed: `pip install -r requirements.txt` (py
 
 ### Scheduled pipeline (systemd)
 
-Two timers in `scripts/systemd/` — nightly curl at 1:30 AM ET, regenerate loop at 6 AM ET:
+Timers in `scripts/systemd/` — nightly pipeline, daytime regenerate, and a 4:30 AM ET archive of pipeline debug logs older than `PIPELINE_LOG_PAYLOAD_RETENTION_DAYS` (`fr-mirror-prune-pipeline-logs.timer` runs `prune_pipeline_debug_logs --archive` in the staging API container):
 
 ```bash
 ./scripts/systemd-install.sh

@@ -346,10 +346,9 @@ export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
           );
         })}
       </ul>
-      {providers && !Object.values(providers).some(Boolean) ? (
+      {providers && AUTH_PROVIDERS.every((provider) => !providers[provider.id]) ? (
         <p className="mt-6 font-serif text-base text-muted-foreground">
-          The site owner still needs to turn on GitHub, Google, Apple, and
-          Facebook in the server settings.
+          The site owner still needs to turn on GitHub and Google in the server settings.
         </p>
       ) : null}
 

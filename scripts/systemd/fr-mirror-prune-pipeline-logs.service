@@ -1,0 +1,8 @@
+[Unit]
+Description=Archive extract/article pipeline debug logs past the retention window
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO@
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.staging.yml --profile staging exec -T django-ninja-api python manage.py prune_pipeline_debug_logs --archive
+TimeoutStartSec=30min

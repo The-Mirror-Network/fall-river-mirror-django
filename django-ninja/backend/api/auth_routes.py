@@ -1,9 +1,9 @@
 from django.contrib.auth import login, logout
 from django.core.signing import BadSignature, SignatureExpired
-from django.http import HttpResponseRedirect
+from django.http import HttpResponseRedirect, JsonResponse
 from ninja import Query, Router, Schema
 
-from api.chat_gate import set_chat_gate_cookie, touch_reader
+from api.chat_gate import clear_chat_gate_cookie, set_chat_gate_cookie, touch_reader
 from api.oauth import (
     OAuthError,
     OAuthProfile,
@@ -32,10 +32,6 @@ class MeOut(Schema):
     email: str = ""
     display_name: str = ""
     provider: str = ""
-
-
-class LogoutOut(Schema):
-    ok: bool
 
 
 @router.get("/providers", response=ProvidersOut)
@@ -87,10 +83,12 @@ def me(request):
     return json_response
 
 
-@router.post("/logout", response=LogoutOut)
+@router.post("/logout")
 def logout_view(request):
     logout(request)
-    return LogoutOut(ok=True)
+    response = JsonResponse({"ok": True})
+    clear_chat_gate_cookie(response)
+    return response
 
 
 @router.get("/{provider}/start")
