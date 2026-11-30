@@ -110,6 +110,16 @@ TYPESENSE_ARTICLES_COLLECTION = os.environ.get(
     "TYPESENSE_ARTICLES_COLLECTION", "articles"
 )
 
+# Per-video pipeline debug logs (see run_logging.PIPELINE_LOG_BACKEND).
+# Writers still read os.environ directly so they work under pipeline_django_settings.
+PIPELINE_LOG_BACKEND = os.environ.get("PIPELINE_LOG_BACKEND", "files")
+PIPELINE_LOG_PAYLOAD_RETENTION_DAYS = int(
+    os.environ.get("PIPELINE_LOG_PAYLOAD_RETENTION_DAYS", "30")
+)
+PIPELINE_LOG_PAYLOAD_MAX_BYTES = int(
+    os.environ.get("PIPELINE_LOG_PAYLOAD_MAX_BYTES", str(8 * 1024 * 1024))
+)
+
 # pgvector embeddings (OpenAI). Dimension must match VectorField(1536).
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
 EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", str(EMBEDDING_DIMENSIONS)))

@@ -28,3 +28,12 @@ TIME_ZONE = "America/New_York"
 USE_I18N = False
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Per-video pipeline debug logs (writers also read these from os.environ).
+PIPELINE_LOG_BACKEND = os.environ.get("PIPELINE_LOG_BACKEND", "files")
+PIPELINE_LOG_PAYLOAD_RETENTION_DAYS = int(
+    os.environ.get("PIPELINE_LOG_PAYLOAD_RETENTION_DAYS", "30")
+)
+PIPELINE_LOG_PAYLOAD_MAX_BYTES = int(
+    os.environ.get("PIPELINE_LOG_PAYLOAD_MAX_BYTES", str(8 * 1024 * 1024))
+)

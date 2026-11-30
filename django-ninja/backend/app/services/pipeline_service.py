@@ -2028,6 +2028,7 @@ class PipelineService:
                 "Cover image",
                 time.perf_counter() - _image_perf,
                 model=model.value,
+                article_id=article_id,
             )
             if not image_result.get("image_url"):
                 return {
