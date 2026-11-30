@@ -1,4 +1,14 @@
+# Production Postgres is this stack's own database, not the home shared-django-db.
 services:
+  django-ninja-db:
+    profiles: !override
+      - django-ninja-prod
+      - prod
+    networks: !override
+      default: {}
+    volumes: !override
+      - prod_django_db_data:/var/lib/postgresql/data
+
   django-ninja-gateway:
     profiles: [django-ninja-prod]
     network_mode: !reset null
@@ -13,3 +23,6 @@ services:
         condition: service_started
       django-ninja-static:
         condition: service_completed_successfully
+
+volumes:
+  prod_django_db_data: {}

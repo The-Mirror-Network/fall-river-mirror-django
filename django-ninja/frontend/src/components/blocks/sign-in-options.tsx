@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   AUTH_PROVIDERS,
@@ -21,6 +21,108 @@ type SignInOptionsProps = {
   next?: string;
 };
 
+function StaffLoginDialog({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [csrf, setCsrf] = useState("");
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setCsrf("");
+    setLoadError("");
+    fetch("/admin/login/", { credentials: "same-origin" })
+      .then((response) => response.text())
+      .then((html) => {
+        const match = html.match(/name="csrfmiddlewaretoken" value="([^"]+)"/);
+        if (cancelled) return;
+        if (match) setCsrf(match[1]);
+        else setLoadError("The staff sign-in form could not be opened.");
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("The staff sign-in form could not be opened.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="m-auto w-[min(24rem,calc(100vw-2rem))] border border-chrome bg-background p-6 text-foreground backdrop:bg-black/50"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) onClose();
+      }}
+    >
+      <form method="post" action="/admin/login/" className="flex flex-col gap-3">
+        <h2 className="font-sans text-sm font-semibold uppercase tracking-[0.14em]">
+          Staff sign in
+        </h2>
+        <p className="font-serif text-base text-muted-foreground">
+          Use the email or username and password for your staff account.
+        </p>
+        {loadError ? (
+          <p className="font-serif text-base text-destructive" role="alert">
+            {loadError}
+          </p>
+        ) : null}
+        <input type="hidden" name="csrfmiddlewaretoken" value={csrf} />
+        <input type="hidden" name="next" value="/admin/" />
+        <label className="font-sans text-sm font-semibold uppercase tracking-[0.14em]">
+          Username or email
+          <input
+            name="username"
+            type="text"
+            required
+            autoComplete="username"
+            autoFocus
+            className="mt-2 w-full border border-gray-300 px-4 py-2 font-serif font-normal normal-case tracking-normal"
+          />
+        </label>
+        <label className="font-sans text-sm font-semibold uppercase tracking-[0.14em]">
+          Password
+          <input
+            name="password"
+            type="password"
+            required
+            autoComplete="current-password"
+            className="mt-2 w-full border border-gray-300 px-4 py-2 font-serif font-normal normal-case tracking-normal"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={!csrf}
+          className="hard-shadow mt-2 flex h-12 w-full items-center justify-center font-sans text-sm font-semibold uppercase tracking-[0.14em] disabled:opacity-50"
+        >
+          Sign in
+        </button>
+        <button
+          type="button"
+          className="font-serif text-sm underline"
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+      </form>
+    </dialog>
+  );
+}
+
 const ERRORS: Record<string, string> = {
   denied: "Sign-in was cancelled. Try again when you are ready.",
   oauth: "That sign-in option is not available yet, or the provider sent us back empty-handed.",
@@ -34,6 +136,7 @@ export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [errorMsg, setErrorMsg] = useState("");
+  const [staffOpen, setStaffOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,6 +205,21 @@ export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
     }
   }
 
+  const staffLogin = (
+    <>
+      <p className="mt-8 text-center">
+        <button
+          type="button"
+          className="font-serif text-sm text-muted-foreground underline hover:text-foreground"
+          onClick={() => setStaffOpen(true)}
+        >
+          Staff sign in
+        </button>
+      </p>
+      <StaffLoginDialog open={staffOpen} onClose={() => setStaffOpen(false)} />
+    </>
+  );
+
   if (me?.authenticated) {
     return (
       <div className="mt-8">
@@ -116,6 +234,7 @@ export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
         >
           Sign out
         </button>
+        {staffLogin}
       </div>
     );
   }
@@ -234,14 +353,7 @@ export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
         </p>
       ) : null}
 
-      <p className="mt-8 text-center">
-        <a
-          href="/admin/login/"
-          className="font-serif text-sm text-muted-foreground underline hover:text-foreground"
-        >
-          Staff sign in
-        </a>
-      </p>
+      {staffLogin}
     </div>
   );
 }

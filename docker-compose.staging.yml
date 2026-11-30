@@ -1,6 +1,6 @@
 # Staging is the prod Django stack without Caddy.
 # Tailscale terminates HTTPS, serves the built site, and forwards /api, /admin, and /static to Django.
-# Postgres is the dev container, reached as shared-django-db on fr-mirror-shared-db.
+# Postgres is the dev container. DJANGO_DB_HOST in the staging env file names it (shared-django-db).
 services:
   tailscale-django:
     environment:
@@ -19,8 +19,6 @@ services:
     depends_on: !reset null
     networks:
       - fr-mirror-shared-db
-    environment:
-      DJANGO_DB_HOST: shared-django-db
 
 volumes:
   fall-river-mirror_tailscale_state:

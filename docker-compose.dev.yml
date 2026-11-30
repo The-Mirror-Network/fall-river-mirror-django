@@ -1,4 +1,9 @@
 services:
+  django-ninja-frontend-dev:
+    environment:
+      DJANGO_PUBLIC_URL: https://${TAILSCALE_MAGICDNS_HOSTNAME}.${TAILNET_DNS_SUFFIX}
+      ASTRO_BEHIND_HTTPS_PROXY: "1"
+
   django-ninja-api:
     profiles: [django-ninja-dev]
     volumes:
