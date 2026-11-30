@@ -1,5 +1,9 @@
 # Production Postgres is this stack's own database, not the home shared-django-db.
 services:
+  django-ninja-api:
+    environment:
+      DJANGO_ENVIRONMENT: prod
+
   django-ninja-db:
     profiles: !override
       - django-ninja-prod

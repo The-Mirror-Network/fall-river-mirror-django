@@ -2,6 +2,9 @@
 
 Default (no ``--archive`` / ``--delete``): dry-run report of candidate rows.
 Metrics rows are never touched by this command.
+
+By default only the current ``DJANGO_ENVIRONMENT`` is scoped; pass
+``--environment all`` to act across every environment.
 """
 
 from __future__ import annotations
@@ -15,14 +18,18 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from api.models import PipelineDebugLog, PipelineDebugLogArchive
+from app.django_environment import get_django_environment
 
 
-def _candidate_qs(days: int):
+def _candidate_qs(days: int, environment: str):
     cutoff = timezone.now() - timedelta(days=days)
-    return PipelineDebugLog.objects.filter(
+    qs = PipelineDebugLog.objects.filter(
         kind__in=("extract", "article"),
         created_at__lt=cutoff,
     )
+    if environment != "all":
+        qs = qs.filter(environment=environment)
+    return qs
 
 
 def _archive_rows(qs) -> tuple[int, int]:
@@ -33,6 +40,7 @@ def _archive_rows(qs) -> tuple[int, int]:
         with transaction.atomic():
             PipelineDebugLogArchive.objects.create(
                 original_id=row.pk,
+                environment=row.environment,
                 youtube_id=row.youtube_id,
                 kind=row.kind,
                 label=row.label,
@@ -61,7 +69,8 @@ class Command(BaseCommand):
         "Retention for extract/article pipeline debug logs older than N days. "
         "Default is a dry-run report. Pass --archive to move rows into "
         "pipeline_debug_log_archive, or --delete to hard-delete them. "
-        "Metrics rows are never archived or deleted by this command."
+        "Defaults to the current DJANGO_ENVIRONMENT; use --environment all "
+        "for every environment. Metrics rows are never archived or deleted."
     )
 
     def add_arguments(self, parser):
@@ -75,6 +84,14 @@ class Command(BaseCommand):
             help=(
                 "Act on extract/article rows older than this many days "
                 f"(default {default_days}; 0 disables)."
+            ),
+        )
+        parser.add_argument(
+            "--environment",
+            default=None,
+            help=(
+                "Scope to this environment tag, or 'all' for every environment "
+                "(default: current DJANGO_ENVIRONMENT)."
             ),
         )
         parser.add_argument(
@@ -95,19 +112,27 @@ class Command(BaseCommand):
         if do_archive and do_delete:
             raise CommandError("Pass only one of --archive or --delete.")
 
+        environment = options["environment"]
+        if environment is None or not str(environment).strip():
+            environment = get_django_environment()
+        else:
+            environment = str(environment).strip().lower()
+
         if days <= 0:
             self.stdout.write("Retention disabled (--days <= 0); nothing to do.")
             return
 
-        qs = _candidate_qs(days)
+        qs = _candidate_qs(days, environment)
         count = qs.count()
         bytes_total = qs.aggregate(total=Sum("payload_bytes"))["total"] or 0
+        env_label = environment
 
         if not do_archive and not do_delete:
             self.stdout.write(
                 self.style.WARNING(
                     f"Dry run: {count} extract/article row(s) older than "
-                    f"{days} day(s) (~{bytes_total} compressed payload bytes). "
+                    f"{days} day(s) (~{bytes_total} compressed payload bytes) "
+                    f"[environment={env_label}]. "
                     "Pass --archive to move them to pipeline_debug_log_archive, "
                     "or --delete to hard-delete them. Metrics rows are never touched."
                 )
@@ -119,7 +144,7 @@ class Command(BaseCommand):
             self.stdout.write(
                 self.style.SUCCESS(
                     f"Archived {archived} row(s) (~{bytes_moved} compressed bytes) "
-                    f"older than {days} day(s)."
+                    f"older than {days} day(s) [environment={env_label}]."
                 )
             )
             return
@@ -128,6 +153,7 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 f"Deleted {deleted} row(s) older than {days} day(s) "
-                f"(~{bytes_total} compressed bytes released)."
+                f"(~{bytes_total} compressed bytes released) "
+                f"[environment={env_label}]."
             )
         )

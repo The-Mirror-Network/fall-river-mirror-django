@@ -9,12 +9,15 @@ from django.core.management.base import BaseCommand, CommandError
 
 from api.models import PipelineDebugLog
 from app.agent_kit.utility_classes.run_logging import decompress_payload_bytes
+from app.django_environment import get_django_environment
 
 
 class Command(BaseCommand):
     help = (
         "Write decompressed pipeline debug JSON files for matching rows. "
-        "Metrics rows export their metrics JSONField as metrics.json."
+        "Metrics rows export their metrics JSONField as metrics.json. "
+        "Defaults to the current DJANGO_ENVIRONMENT; pass --environment all "
+        "to include every environment."
     )
 
     def add_arguments(self, parser):
@@ -34,6 +37,14 @@ class Command(BaseCommand):
             help="Filter by youtube_id (repeatable).",
         )
         parser.add_argument(
+            "--environment",
+            default=None,
+            help=(
+                "Filter by environment tag, or 'all' for every environment "
+                "(default: current DJANGO_ENVIRONMENT)."
+            ),
+        )
+        parser.add_argument(
             "--outdir",
             default=".",
             help="Directory to write files into (default: cwd).",
@@ -48,7 +59,15 @@ class Command(BaseCommand):
         outdir = Path(options["outdir"])
         outdir.mkdir(parents=True, exist_ok=True)
 
+        environment = options["environment"]
+        if environment is None or not str(environment).strip():
+            environment = get_django_environment()
+        else:
+            environment = str(environment).strip().lower()
+
         qs = PipelineDebugLog.objects.all()
+        if environment != "all":
+            qs = qs.filter(environment=environment)
         if ids:
             qs = qs.filter(pk__in=ids)
         if youtube_ids:

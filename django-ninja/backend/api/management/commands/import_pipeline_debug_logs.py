@@ -21,6 +21,7 @@ from django.db import IntegrityError, transaction
 
 from api.models import PipelineDebugLog
 from app.agent_kit.utility_classes import run_logging
+from app.django_environment import get_django_environment
 
 CALL_LOG_RE = re.compile(
     r"^(?P<ts>.+)_(?P<kind>extract|article)_(?P<label>.+)\.json$",
@@ -79,6 +80,7 @@ def _import_call_log(
     path: Path,
     dry_run: bool,
     stats: ImportStats,
+    environment: str,
 ) -> None:
     try:
         payload = _load_json(path)
@@ -104,6 +106,7 @@ def _import_call_log(
 
     existing = (
         PipelineDebugLog.objects.filter(
+            environment=environment,
             youtube_id=youtube_id,
             kind=kind,
             payload_sha256=digest,
@@ -123,6 +126,7 @@ def _import_call_log(
         return
 
     fields = dict(
+        environment=environment,
         youtube_id=youtube_id,
         kind=kind,
         label=run_logging._safe(label, "main"),
@@ -163,6 +167,7 @@ def _import_metrics(
     path: Path,
     dry_run: bool,
     stats: ImportStats,
+    environment: str,
 ) -> None:
     try:
         data = _load_json(path)
@@ -172,7 +177,7 @@ def _import_metrics(
         return
 
     existing = PipelineDebugLog.objects.filter(
-        youtube_id=youtube_id, kind="metrics"
+        environment=environment, youtube_id=youtube_id, kind="metrics"
     ).first()
     if existing is not None and existing.metrics == data:
         stats.skipped += 1
@@ -190,6 +195,7 @@ def _import_metrics(
             if existing is None:
                 try:
                     row = PipelineDebugLog.objects.create(
+                        environment=environment,
                         youtube_id=youtube_id,
                         kind="metrics",
                         label="metrics",
@@ -201,7 +207,9 @@ def _import_metrics(
                     )
                 except IntegrityError:
                     row = PipelineDebugLog.objects.get(
-                        youtube_id=youtube_id, kind="metrics"
+                        environment=environment,
+                        youtube_id=youtube_id,
+                        kind="metrics",
                     )
                     if row.metrics == data:
                         stats.skipped += 1
@@ -235,11 +243,18 @@ def _classify(path: Path) -> Optional[Tuple[str, str]]:
     return None
 
 
-def import_log_tree(root: Path, *, dry_run: bool = False) -> ImportStats:
+def import_log_tree(
+    root: Path,
+    *,
+    dry_run: bool = False,
+    environment: Optional[str] = None,
+) -> ImportStats:
     """Walk ``root/<youtube_id>/`` and import recognized JSON files."""
     stats = ImportStats()
     if not root.is_dir():
         raise CommandError(f"Log root is not a directory: {root}")
+
+    env = (environment or "").strip().lower() or get_django_environment()
 
     for video_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         youtube_id = run_logging._safe(video_dir.name, "unknown")
@@ -254,6 +269,7 @@ def import_log_tree(root: Path, *, dry_run: bool = False) -> ImportStats:
                     path=path,
                     dry_run=dry_run,
                     stats=stats,
+                    environment=env,
                 )
             else:
                 _import_call_log(
@@ -263,6 +279,7 @@ def import_log_tree(root: Path, *, dry_run: bool = False) -> ImportStats:
                     path=path,
                     dry_run=dry_run,
                     stats=stats,
+                    environment=env,
                 )
     return stats
 
@@ -271,7 +288,8 @@ class Command(BaseCommand):
     help = (
         "Import historical file-based pipeline debug logs into "
         "pipeline_debug_log. Source files are never deleted. Re-runs skip "
-        "duplicate call-log payloads and unchanged metrics."
+        "duplicate call-log payloads and unchanged metrics. Rows are stamped "
+        "with the current DJANGO_ENVIRONMENT unless --environment is set."
     )
 
     def add_arguments(self, parser):
@@ -284,6 +302,14 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
+            "--environment",
+            default=None,
+            help=(
+                "Environment tag to stamp on imported rows "
+                "(default: current DJANGO_ENVIRONMENT)."
+            ),
+        )
+        parser.add_argument(
             "--dry-run",
             action="store_true",
             help="Scan and report without writing to the database.",
@@ -292,8 +318,16 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         root = Path(options["path"]) if options["path"] else _default_log_root()
         dry_run = bool(options["dry_run"])
-        self.stdout.write(f"Scanning {root.resolve()} (dry_run={dry_run})")
-        stats = import_log_tree(root, dry_run=dry_run)
+        environment = options["environment"]
+        env_label = (
+            str(environment).strip().lower()
+            if environment and str(environment).strip()
+            else get_django_environment()
+        )
+        self.stdout.write(
+            f"Scanning {root.resolve()} (dry_run={dry_run}, environment={env_label})"
+        )
+        stats = import_log_tree(root, dry_run=dry_run, environment=env_label)
         for line in stats.details:
             self.stdout.write(line)
         summary = (

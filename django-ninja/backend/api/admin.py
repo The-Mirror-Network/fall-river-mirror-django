@@ -398,6 +398,7 @@ class ArticleAdmin(admin.ModelAdmin):
 class PipelineDebugLogAdmin(admin.ModelAdmin):
     list_display = (
         "id",
+        "environment",
         "youtube_id",
         "kind",
         "label",
@@ -409,12 +410,13 @@ class PipelineDebugLogAdmin(admin.ModelAdmin):
         "payload_bytes",
         "payload_omitted_reason",
     )
-    list_filter = ("kind", "status", "created_at")
-    search_fields = ("youtube_id", "run_id", "label", "pipeline_run_id")
+    list_filter = ("environment", "kind", "status", "created_at")
+    search_fields = ("youtube_id", "run_id", "label", "pipeline_run_id", "environment")
     ordering = ("-created_at",)
     actions = ("archive_selected", "hard_delete_selected")
     readonly_fields = (
         "id",
+        "environment",
         "youtube_id",
         "kind",
         "label",
@@ -554,6 +556,7 @@ class PipelineDebugLogAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "id",
+                    "environment",
                     "youtube_id",
                     "kind",
                     "label",
@@ -592,6 +595,7 @@ class PipelineDebugLogArchiveAdmin(admin.ModelAdmin):
     list_display = (
         "id",
         "original_id",
+        "environment",
         "youtube_id",
         "kind",
         "label",
@@ -599,12 +603,13 @@ class PipelineDebugLogArchiveAdmin(admin.ModelAdmin):
         "archived_at",
         "payload_bytes",
     )
-    list_filter = ("kind", "archived_at")
-    search_fields = ("youtube_id", "run_id", "pipeline_run_id", "label")
+    list_filter = ("environment", "kind", "archived_at")
+    search_fields = ("youtube_id", "run_id", "pipeline_run_id", "label", "environment")
     ordering = ("-archived_at",)
     readonly_fields = (
         "id",
         "original_id",
+        "environment",
         "youtube_id",
         "kind",
         "label",

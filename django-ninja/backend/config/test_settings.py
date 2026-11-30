@@ -7,6 +7,9 @@ full ``api`` history in CI without a live Postgres.
 
 from .settings import *  # noqa
 
+# Pipeline debug log / prune / API filters scope to this tag in tests.
+DJANGO_ENVIRONMENT = "test"
+
 # Use SQLite for tests
 DATABASES = {
     "default": {

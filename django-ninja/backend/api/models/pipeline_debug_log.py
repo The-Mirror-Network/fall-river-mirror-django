@@ -8,17 +8,27 @@ from typing import Any, Dict, Optional
 
 from django.db import models
 
+from app.django_environment import default_pipeline_environment
+
 
 class PipelineDebugLog(models.Model):
     """One extract/article call payload, or the merged metrics document per video.
 
-    ``kind=metrics`` rows are unique per ``youtube_id`` (partial unique
-    constraint) and mirror the old on-disk ``metrics.json``. Call-log rows
-    (``extract`` / ``article``) are insert-only; their ``payload`` may be
+    ``kind=metrics`` rows are unique per ``(environment, youtube_id)`` (partial
+    unique constraint) and mirror the old on-disk ``metrics.json``. Call-log
+    rows (``extract`` / ``article``) are insert-only; their ``payload`` may be
     null after a size-cap skip. Retention moves or deletes old call-log rows
     via :class:`PipelineDebugLogArchive` / hard delete.
+
+    ``environment`` separates rows when multiple stacks share one database
+    (e.g. dev + staging → ``shared-django-db``).
     """
 
+    environment = models.CharField(
+        max_length=16,
+        default=default_pipeline_environment,
+        db_index=True,
+    )
     youtube_id = models.TextField(db_index=True)
     kind = models.TextField(db_index=True)
     label = models.TextField(blank=True, default="")
@@ -46,24 +56,24 @@ class PipelineDebugLog(models.Model):
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=["youtube_id"],
+                fields=["environment", "youtube_id"],
                 condition=models.Q(kind="metrics"),
-                name="pipeline_debug_log_one_metrics_per_youtube",
+                name="pipeline_debug_log_one_metrics_per_env_youtube",
             ),
-            # Dedup identical call-log payloads per video+kind. Metrics rows are
-            # excluded (they upsert and typically have an empty sha256).
+            # Dedup identical call-log payloads per env+video+kind. Metrics rows
+            # are excluded (they upsert and typically have an empty sha256).
             models.UniqueConstraint(
-                fields=["youtube_id", "kind", "payload_sha256"],
+                fields=["environment", "youtube_id", "kind", "payload_sha256"],
                 condition=(
                     models.Q(kind__in=["extract", "article"])
                     & ~models.Q(payload_sha256="")
                 ),
-                name="pipeline_debug_log_unique_call_payload_sha",
+                name="pipeline_debug_log_unique_env_call_payload_sha",
             ),
         ]
 
     def __str__(self) -> str:
-        return f"{self.youtube_id} {self.kind} {self.label}"
+        return f"[{self.environment}] {self.youtube_id} {self.kind} {self.label}"
 
     def decompress_payload(self) -> Optional[Dict[str, Any]]:
         """Return the decompressed JSON payload, or ``None`` if absent/unreadable."""
@@ -89,6 +99,11 @@ class PipelineDebugLogArchive(models.Model):
     """
 
     original_id = models.BigIntegerField(db_index=True)
+    environment = models.CharField(
+        max_length=16,
+        default=default_pipeline_environment,
+        db_index=True,
+    )
     youtube_id = models.TextField(db_index=True)
     kind = models.TextField(db_index=True)
     label = models.TextField(blank=True, default="")
@@ -114,4 +129,7 @@ class PipelineDebugLogArchive(models.Model):
         verbose_name_plural = "pipeline debug log archives"
 
     def __str__(self) -> str:
-        return f"archive:{self.original_id} {self.youtube_id} {self.kind}"
+        return (
+            f"archive:{self.original_id} [{self.environment}] "
+            f"{self.youtube_id} {self.kind}"
+        )

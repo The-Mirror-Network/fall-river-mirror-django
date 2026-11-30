@@ -2,6 +2,10 @@ import os
 from pathlib import Path
 
 from api.rag_constants import DEFAULT_EMBEDDING_MODEL, EMBEDDING_DIMENSIONS
+from app.django_environment import (
+    resolve_django_environment,
+    warn_invalid_django_environment,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -109,6 +113,12 @@ TYPESENSE_API_KEY = os.environ.get("TYPESENSE_API_KEY", "")
 TYPESENSE_ARTICLES_COLLECTION = os.environ.get(
     "TYPESENSE_ARTICLES_COLLECTION", "articles"
 )
+
+# Deployment environment tag (pipeline debug logs / log prefixes).
+# Allowed: dev, staging, prod, test. Unset or invalid -> unknown (never "dev").
+_raw_django_environment = os.environ.get("DJANGO_ENVIRONMENT")
+DJANGO_ENVIRONMENT = resolve_django_environment(_raw_django_environment)
+warn_invalid_django_environment(_raw_django_environment)
 
 # Per-video pipeline debug logs (see run_logging.PIPELINE_LOG_BACKEND).
 # Writers still read os.environ directly so they work under pipeline_django_settings.

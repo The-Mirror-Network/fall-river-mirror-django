@@ -19,6 +19,8 @@ services:
     depends_on: !reset null
     networks:
       - fr-mirror-shared-db
+    environment:
+      DJANGO_ENVIRONMENT: staging
 
 volumes:
   fall-river-mirror_tailscale_state:
