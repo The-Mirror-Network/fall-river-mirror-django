@@ -704,8 +704,22 @@ curl -X POST "http://localhost:8005/api/article/create/preview?youtube_id=VjaU4D
 
 ### Per-video pipeline logs & metrics
 
-Extraction passes and article-creation steps write per-call debug JSON into a
-single folder per video, keyed by YouTube id:
+Extraction passes and article-creation steps write per-call debug JSON and a
+merged metrics document per video. Destination is controlled by
+`PIPELINE_LOG_BACKEND`:
+
+| value | behavior |
+| --- | --- |
+| `files` (default) | On-disk `logs/<youtube_id>/` (current production behavior) |
+| `postgres` | Gzip-compressed rows in the `pipeline_debug_log` table only |
+| `off` | Writers are no-ops that report success; pipeline continues |
+
+Invalid values fall back to `files` with a WARNING (documented here and in
+`CONFIGURATION.md`; env sample files are left unchanged). Related knobs:
+`PIPELINE_LOG_PAYLOAD_RETENTION_DAYS` (default 30) and
+`PIPELINE_LOG_PAYLOAD_MAX_BYTES` (default 8 MiB compressed).
+
+**Files layout** (`files` backend):
 
 ```text
 logs/{youtube_id}/
@@ -714,8 +728,25 @@ logs/{youtube_id}/
   metrics.json                         # whole-pipeline timing + token breakdown
 ```
 
-`metrics.json` covers the **whole** pipeline as a labeled `stages` map, in
-pipeline order:
+In Docker the API process cwd is `/app`, so file logs land in ephemeral
+`/app/logs` unless a volume is mounted — a reason to prefer `postgres` on
+long-lived environments.
+
+**Postgres read path (staff only):**
+- Django admin → Pipeline debug logs (and archive)
+- `GET /api/pipeline-debug-logs` (filter `youtube_id`, `kind`, `pipeline_run_id`,
+  `created_after` / `created_before`; paginated metadata, no BYTEA)
+- `GET /api/pipeline-debug-logs/{id}` and `.../{id}/download` (decompressed JSON)
+- Commands: `dump_pipeline_debug_log`, `prune_pipeline_debug_logs`
+  (default dry-run; `--archive` moves old extract/article rows to
+  `pipeline_debug_log_archive`; `--delete` hard-deletes), and
+  `import_pipeline_debug_logs` (idempotent historical file import)
+
+Anonymous clients get 401; non-staff get 403. Payloads include prompts and
+transcripts.
+
+`metrics.json` / the `kind=metrics` row covers the **whole** pipeline as a
+labeled `stages` map, in pipeline order:
 
 | stage key          | label                                  | timing source                                   |
 | ------------------ | -------------------------------------- | ----------------------------------------------- |
@@ -741,6 +772,9 @@ this logging is best-effort and never blocks the pipeline. Per-video stage
 timers live in `app/services/pipeline_service.py` (transcript, extraction,
 image); the schema + writers
 are in `app/agent_kit/utility_classes/run_logging.py`.
+
+Plain-English `logs/pipeline-debug.log` and the profiler JSONL
+`logs/app/pipeline-profile.log` remain files (not migrated in v1).
 
 ### Log levels
 
