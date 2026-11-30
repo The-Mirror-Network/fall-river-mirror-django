@@ -57,15 +57,31 @@ class ChatGateApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()["unlocked"])
 
-    def test_get_gate_with_cookie_is_unlocked(self):
+    def test_get_gate_with_cookie_stays_locked(self):
         self.client.cookies[CHAT_GATE_COOKIE] = signed_chat_cookie(
             "reader@example.com"
         )
         response = self.client.get("/api/chat/gate")
         self.assertEqual(response.status_code, 200)
         body = response.json()
-        self.assertTrue(body["unlocked"])
-        self.assertEqual(body["email"], "reader@example.com")
+        self.assertFalse(body["unlocked"])
+        self.assertEqual(body["email"], "")
+
+    def test_logout_clears_chat_cookie_and_locks_gate(self):
+        user = User.objects.create_user(
+            username="reader@example.com",
+            email="reader@example.com",
+        )
+        self.client.force_login(user)
+        self.client.cookies[CHAT_GATE_COOKIE] = signed_chat_cookie(
+            "reader@example.com"
+        )
+        response = self.client.post("/api/auth/logout")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True})
+        self.assertEqual(response.cookies[CHAT_GATE_COOKIE].value, "")
+        gate = self.client.get("/api/chat/gate")
+        self.assertFalse(gate.json()["unlocked"])
 
     def test_chat_without_auth_is_401(self):
         response = self.client.post(

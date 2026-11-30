@@ -46,6 +46,13 @@ jobs:
           DJANGO_DEBUG: "0"
         run: python manage.py check
 
+      - name: Pipeline debug log Django tests
+        working-directory: django-ninja/backend
+        env:
+          DJANGO_SECRET_KEY: ci-only
+          DJANGO_DEBUG: "0"
+        run: python manage.py test api.tests.test_pipeline_debug_log --settings=config.test_settings
+
       - name: Pytest
         run: pytest
 

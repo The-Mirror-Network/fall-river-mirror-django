@@ -10,7 +10,7 @@ const next = Astro.url.searchParams.get("next") ?? "";
   <article class="mx-auto max-w-md">
     <h1 class="nyt-headline-page">Sign in / Sign up</h1>
     <p class="nyt-dek mt-5 text-lg text-muted-foreground">
-      Enter your email to receive a one-time code, or use GitHub, Google, Apple, or Facebook.
+      Enter your email to receive a one-time code, or use GitHub or Google.
     </p>
     <SignInOptions client:load error={error} next={next} />
   </article>

@@ -1,0 +1,7 @@
+{
+  "parse_status": "success",
+  "elapsed_seconds": 2.5,
+  "token_usage": {"prompt": 20, "cached": 0, "output": 40, "total": 60},
+  "model": "gemini",
+  "body": "article fixture body"
+}

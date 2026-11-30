@@ -20,6 +20,7 @@ from app.data.enum_classes import (
     Tone,
     resolve_gemini_text_model,
 )
+from app.agent_kit.utility_classes import run_logging
 from app.services.pipeline_profiler import PipelineProfiler
 
 logger = logging.getLogger(__name__)
@@ -115,6 +116,7 @@ def run_data_pipeline(
         "message": "Pipeline run complete",
         "amount": amount,
         "queue_mode": queue_mode.value,
+        "pipeline_run_id": profiler.pipeline_run_id,
         "model_selection": {
             "extractor": extractor.value,
             "artist": artist.value,
@@ -193,6 +195,10 @@ def run_data_pipeline(
         )
         return status
 
+    _log_ctx = run_logging.pipeline_log_context(
+        pipeline_run_id=profiler.pipeline_run_id
+    )
+    _log_ctx.__enter__()
     try:
         include_whisper_items = queue_mode == PipelineQueueMode.USE_WHISPER
         profiler.mark_ready()
@@ -349,6 +355,7 @@ def run_data_pipeline(
         return aggregated
     finally:
         aggregated["profiler"] = profiler.finish(aggregated.get("success", True))
+        _log_ctx.__exit__(None, None, None)
 
 
 def regenerate_articles_from_anchors(

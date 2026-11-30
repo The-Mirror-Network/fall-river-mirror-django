@@ -109,9 +109,13 @@ export function CivicChat() {
     setQuestion("");
     try {
       const result = await askCivicChat(value, history);
-      if (result.error === CHAT_EMAIL_REQUIRED || result.error?.includes("Email required")) {
+      if (
+        result.error === CHAT_EMAIL_REQUIRED ||
+        result.error?.includes("Email required") ||
+        result.error?.includes("Sign in")
+      ) {
         setGate("locked");
-        setGateError(result.error || CHAT_EMAIL_REQUIRED);
+        setGateError("");
         setError("");
         return;
       }

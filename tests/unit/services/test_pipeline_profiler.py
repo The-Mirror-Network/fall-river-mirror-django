@@ -79,6 +79,7 @@ def test_finish_writes_one_jsonl_row(tmp_path, monkeypatch) -> None:
     assert len(lines) == 1
     row = json.loads(lines[0])
     assert row["event"] == "pipeline_run"
+    assert "environment" in row
     assert row["pipeline_run_id"] == "run-jsonl"
     assert row["success"] is True
     assert row["stages"]["transcript_fetch"]["status"] == "success"

@@ -11,6 +11,7 @@ from api.ops import (
     images,
     journalist,
     pipeline,
+    pipeline_debug_logs,
     queue,
     transcripts,
 )
@@ -27,3 +28,4 @@ def register_ops(api: NinjaAPI) -> None:
     api.add_router("", editor.router)
     api.add_router("", crawler.router)
     api.add_router("", journalist.router)
+    api.add_router("", pipeline_debug_logs.router)

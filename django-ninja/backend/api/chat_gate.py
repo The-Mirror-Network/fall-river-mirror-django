@@ -76,3 +76,7 @@ def set_chat_gate_cookie(response, email: str) -> None:
         secure=not settings.DEBUG,
         path="/",
     )
+
+
+def clear_chat_gate_cookie(response) -> None:
+    response.delete_cookie(CHAT_GATE_COOKIE, path="/", samesite="Lax")
