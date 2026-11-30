@@ -1,0 +1,15 @@
+{
+  "youtube_id": "vid-fixture-1",
+  "stages": {
+    "extraction": {
+      "label": "Anchor extraction",
+      "elapsed_seconds": 1.25,
+      "duration": "00:01"
+    }
+  },
+  "totals": {
+    "elapsed_seconds": 1.25,
+    "duration": "00:01",
+    "tokens": {"prompt": 10, "cached": 0, "output": 5, "total": 15}
+  }
+}
