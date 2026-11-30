@@ -20,6 +20,15 @@ Newspaper and pipeline HTTP is Django Ninja at `http://localhost:8005/api/`. The
 
 `fr-mirror-ai` is the worker image used for tools such as `yt-dlp`. It does not serve HTTP. Logs from pipeline code that runs in that image go to **`/tmp/fr-mirror-app.log`** (override with `APP_LOG_PATH`).
 
+Per-video extract/article debug payloads and merged metrics use
+`PIPELINE_LOG_BACKEND` (`off` \| `files` \| `postgres`; default `files`). Invalid
+values fall back to `files` with a WARNING. Retention uses
+`PIPELINE_LOG_PAYLOAD_RETENTION_DAYS` (default 30) with
+`prune_pipeline_debug_logs` (`--archive` / `--delete`; default dry-run).
+Compressed payload size cap is `PIPELINE_LOG_PAYLOAD_MAX_BYTES` (default
+8388608). Staff-only read API: `/api/pipeline-debug-logs`. See README
+“Per-video pipeline logs & metrics”.
+
 ---
 
 ## Git identity (AI container startup)

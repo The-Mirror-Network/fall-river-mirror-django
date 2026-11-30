@@ -5,6 +5,7 @@ from api.models.article import Article
 from api.models.category import Category, Committee
 from api.models.fact_check_removal import FactCheckRemoval
 from api.models.meeting_minute_chunk import MeetingMinuteChunk
+from api.models.pipeline_debug_log import PipelineDebugLog, PipelineDebugLogArchive
 from api.models.reference import ArticleType, Journalist, Tone
 from api.models.spelling_correction import SpellingCorrection
 from api.models.transcript import Transcript
@@ -24,6 +25,8 @@ __all__ = [
     "FactCheckRemoval",
     "Journalist",
     "MeetingMinuteChunk",
+    "PipelineDebugLog",
+    "PipelineDebugLogArchive",
     "SocialIdentity",
     "SpellingCorrection",
     "Tone",

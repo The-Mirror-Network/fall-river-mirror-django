@@ -1,6 +1,12 @@
+import json
+
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.http import HttpResponse, HttpResponseForbidden
+from django.urls import path, reverse
+from django.utils.html import escape, format_html
+from django.utils.safestring import mark_safe
 
 from api.admin_site import EmailOrUsernameAdminSite
 from api.models import (
@@ -13,6 +19,8 @@ from api.models import (
     FactCheckRemoval,
     Journalist,
     MeetingMinuteChunk,
+    PipelineDebugLog,
+    PipelineDebugLogArchive,
     SocialIdentity,
     SpellingCorrection,
     Tone,
@@ -22,6 +30,9 @@ from api.models import (
     VideoQueue,
 )
 from api.models.category import UNCATEGORIZED_NAME
+from app.agent_kit.utility_classes.run_logging import decompress_payload_bytes
+
+_PAYLOAD_PREVIEW_CAP = 256 * 1024  # 256 KiB
 
 User = get_user_model()
 
@@ -381,3 +392,243 @@ class ArticleAdmin(admin.ModelAdmin):
     ordering = ("-published_at", "-id")
     exclude = ("embedding",)
     readonly_fields = ("slug", "embedded_at", "embedding_model")
+
+
+@admin.register(PipelineDebugLog)
+class PipelineDebugLogAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "youtube_id",
+        "kind",
+        "label",
+        "run_id",
+        "pipeline_run_id",
+        "article_id",
+        "status",
+        "created_at",
+        "payload_bytes",
+        "payload_omitted_reason",
+    )
+    list_filter = ("kind", "status", "created_at")
+    search_fields = ("youtube_id", "run_id", "label", "pipeline_run_id")
+    ordering = ("-created_at",)
+    actions = ("archive_selected", "hard_delete_selected")
+    readonly_fields = (
+        "id",
+        "youtube_id",
+        "kind",
+        "label",
+        "run_id",
+        "pipeline_run_id",
+        "article_id",
+        "status",
+        "started_at",
+        "created_at",
+        "metrics",
+        "payload_codec",
+        "payload_sha256",
+        "payload_bytes",
+        "payload_uncompressed_bytes",
+        "payload_omitted_reason",
+        "payload_preview",
+        "download_link",
+    )
+    exclude = ("payload",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).defer("payload")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        # Readonly detail view; staff can still open change pages.
+        return request.user.is_staff
+
+    @admin.action(description="Archive selected extract/article rows")
+    def archive_selected(self, request, queryset):
+        from api.management.commands.prune_pipeline_debug_logs import _archive_rows
+
+        qs = queryset.filter(kind__in=("extract", "article"))
+        archived, _bytes = _archive_rows(qs)
+        self.message_user(
+            request,
+            f"Archived {archived} extract/article row(s). Metrics rows were skipped.",
+        )
+
+    @admin.action(description="Hard-delete selected extract/article rows")
+    def hard_delete_selected(self, request, queryset):
+        deleted, _ = queryset.filter(kind__in=("extract", "article")).delete()
+        self.message_user(
+            request,
+            f"Deleted {deleted} extract/article row(s). Metrics rows were skipped.",
+        )
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "<path:object_id>/download-json/",
+                self.admin_site.admin_view(self.download_json_view),
+                name="api_pipelinedebuglog_download_json",
+            ),
+        ]
+        return custom + urls
+
+    @admin.display(description="payload preview")
+    def payload_preview(self, obj: PipelineDebugLog) -> str:
+        if obj.kind == "metrics":
+            text = json.dumps(obj.metrics or {}, ensure_ascii=False, indent=2, default=str)
+            return mark_safe(f"<pre>{escape(text)}</pre>")
+
+        # Deferred on changelist; detail access loads the BYTEA for this row only.
+        payload = obj.payload
+        if not payload:
+            reason = obj.payload_omitted_reason or "empty"
+            return f"(no payload: {reason})"
+
+        data = decompress_payload_bytes(bytes(payload), obj.payload_codec or "gzip")
+        if data is None:
+            return "(failed to decompress payload)"
+        text = json.dumps(data, ensure_ascii=False, indent=2, default=str)
+        note = ""
+        if len(text) > _PAYLOAD_PREVIEW_CAP:
+            text = text[:_PAYLOAD_PREVIEW_CAP]
+            note = (
+                f"\n\n… truncated to {_PAYLOAD_PREVIEW_CAP} characters; "
+                "use Download JSON for the full payload."
+            )
+        return mark_safe(f"<pre>{escape(text + note)}</pre>")
+
+    @admin.display(description="download")
+    def download_link(self, obj: PipelineDebugLog) -> str:
+        if not obj.pk:
+            return "—"
+        url = reverse(
+            "admin:api_pipelinedebuglog_download_json",
+            args=[obj.pk],
+        )
+        return format_html('<a class="button" href="{}">Download JSON</a>', url)
+
+    def download_json_view(self, request, object_id):
+        if not request.user.is_staff:
+            return HttpResponseForbidden("Staff only")
+        try:
+            row = PipelineDebugLog.objects.get(pk=object_id)
+        except PipelineDebugLog.DoesNotExist:
+            return HttpResponse("Not found", status=404)
+
+        if row.kind == "metrics":
+            body = json.dumps(
+                row.metrics or {}, ensure_ascii=False, indent=2, default=str
+            )
+            filename = "metrics.json"
+        else:
+            if not row.payload:
+                return HttpResponse(
+                    f"No payload ({row.payload_omitted_reason or 'empty'})",
+                    status=404,
+                )
+            data = decompress_payload_bytes(
+                bytes(row.payload), row.payload_codec or "gzip"
+            )
+            if data is None:
+                return HttpResponse("Failed to decompress payload", status=500)
+            body = json.dumps(data, ensure_ascii=False, indent=2, default=str)
+            ts = ""
+            if row.started_at is not None:
+                ts = row.started_at.isoformat().replace(":", "-")
+            elif row.created_at is not None:
+                ts = row.created_at.isoformat().replace(":", "-")
+            else:
+                ts = "unknown"
+            filename = f"{ts}_{row.kind}_{row.label or 'main'}.json"
+
+        response = HttpResponse(body, content_type="application/json")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
+
+    fieldsets = (
+        (
+            None,
+            {
+                "fields": (
+                    "id",
+                    "youtube_id",
+                    "kind",
+                    "label",
+                    "run_id",
+                    "pipeline_run_id",
+                    "article_id",
+                    "status",
+                    "started_at",
+                    "created_at",
+                    "download_link",
+                ),
+            },
+        ),
+        (
+            "Metrics summary",
+            {"fields": ("metrics",)},
+        ),
+        (
+            "Payload",
+            {
+                "fields": (
+                    "payload_codec",
+                    "payload_sha256",
+                    "payload_bytes",
+                    "payload_uncompressed_bytes",
+                    "payload_omitted_reason",
+                    "payload_preview",
+                ),
+            },
+        ),
+    )
+
+
+@admin.register(PipelineDebugLogArchive)
+class PipelineDebugLogArchiveAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "original_id",
+        "youtube_id",
+        "kind",
+        "label",
+        "pipeline_run_id",
+        "archived_at",
+        "payload_bytes",
+    )
+    list_filter = ("kind", "archived_at")
+    search_fields = ("youtube_id", "run_id", "pipeline_run_id", "label")
+    ordering = ("-archived_at",)
+    readonly_fields = (
+        "id",
+        "original_id",
+        "youtube_id",
+        "kind",
+        "label",
+        "run_id",
+        "pipeline_run_id",
+        "article_id",
+        "status",
+        "started_at",
+        "created_at",
+        "archived_at",
+        "metrics",
+        "payload_codec",
+        "payload_sha256",
+        "payload_bytes",
+        "payload_uncompressed_bytes",
+        "payload_omitted_reason",
+    )
+    exclude = ("payload",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).defer("payload")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_staff

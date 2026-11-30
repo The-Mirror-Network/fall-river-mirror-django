@@ -41,7 +41,6 @@ import re
 import time
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, ClassVar, Dict, Optional
 
 from fastapi.responses import JSONResponse
@@ -400,16 +399,18 @@ class BaseExtractor(BaseCreator):
             "token_usage": token_usage,
         }
 
-    def _write_extraction_log(self, payload: Dict[str, Any]) -> Optional[Path]:
+    def _write_extraction_log(self, payload: Dict[str, Any]) -> Optional[str]:
         """
-        Write a per-call JSON debug log into the video's folder.
+        Write a per-call JSON debug log via :func:`run_logging.write_call_log`.
 
-        Delegates to :func:`run_logging.write_call_log`, which lands the file
-        at ``logs/<youtube_id>/<utc_iso_ts>_extract_<pass_label>_r<run_id>.json``
+        With ``PIPELINE_LOG_BACKEND=files`` this lands at
+        ``logs/<youtube_id>/<utc_iso_ts>_extract_<pass_label>_r<run_id>.json``
         (``:`` in the timestamp replaced with ``-`` for cross-platform safety).
-        When ``youtube_video_id`` is missing the folder/filename use
-        ``"unknown"``; when ``pass_label`` is missing ``"main"`` is used so
-        single-pass extractor calls have stable filenames.
+        With ``postgres`` the return value is a ``db:pipeline_debug_log:<id>``
+        token; with ``off`` it is ``"off"``. When ``youtube_video_id`` is
+        missing the folder/filename use ``"unknown"``; when ``pass_label`` is
+        missing ``"main"`` is used so single-pass extractor calls have stable
+        filenames.
 
         The log payload captures both inputs (system instruction, user
         message) and outputs (raw Gemini response, parse status, error
@@ -420,8 +421,9 @@ class BaseExtractor(BaseCreator):
         debug logging must not break extraction.
 
         Returns:
-            ``Path`` to the written log file on success; ``None`` if writing
-            failed (so the caller can surface the gap without crashing).
+            Location token on success (path string, ``db:…``, or ``off``);
+            ``None`` if writing failed (so the caller can surface the gap
+            without crashing).
         """
         run_id = payload.get("run_id", "unknown")
         youtube_video_id = payload.get("youtube_video_id") or "unknown"
