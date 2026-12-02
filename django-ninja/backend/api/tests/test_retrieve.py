@@ -81,6 +81,17 @@ class QueryPlanTests(SimpleTestCase):
         self.assertIsNone(plan.date_to)
         self.assertIn("chicken", plan.search_text.lower())
 
+    def test_links_followup_keeps_history_topic(self):
+        plan = plan_question(
+            "can you provide me some links to those meetings?",
+            today=date(2026, 8, 18),
+            history=[
+                {"role": "user", "text": "has joe biden been to fall river"},
+            ],
+        )
+        self.assertIsNone(plan.date_from)
+        self.assertIn("biden", plan.search_text.lower())
+
     def test_followup_in_total_keeps_history_topic(self):
         plan = plan_question(
             "how many times in total?",
@@ -228,6 +239,28 @@ class KeywordRetrieveTests(SimpleTestCase):
         self.assertEqual(
             chat_subject("has gang violence been a problem?"),
             "gang violence",
+        )
+        self.assertEqual(
+            chat_subject("what's the story of jasiel correia?"),
+            "jasiel correia",
+        )
+        self.assertEqual(
+            chat_subject("What is the story behind jasiel correia?"),
+            "jasiel correia",
+        )
+        self.assertEqual(chat_subject('search up "joe Biden"'), "joe Biden")
+        self.assertEqual(chat_subject("what about chris peckham?"), "chris peckham")
+        self.assertEqual(
+            chat_subject("has joe biden ever visited the area?"),
+            "joe biden",
+        )
+        self.assertEqual(
+            chat_subject("was there a controversy on the school committee this year?"),
+            "school committee",
+        )
+        self.assertEqual(
+            chat_subject("what has coogan said about the budget? this year"),
+            "coogan budget",
         )
 
     def test_compound_keyword_score_prefers_snooowl(self):
@@ -391,8 +424,46 @@ class ChatApiTests(TestCase):
         self.assertIsNotNone(kwargs.get("date_to"))
         self.assertIn("No Fall River meeting records", response.json()["answer"])
 
+    @patch(
+        "api.router.write_answer",
+        return_value=WrittenAnswer(text="The council discussed the school budget."),
+    )
+    @patch("api.router.retrieve", return_value=[])
+    @patch(
+        "api.router.embed_query",
+        side_effect=EmbeddingError("You have no credits remaining."),
+    )
+    def test_embed_failure_still_writes_answer(
+        self, _mock_embed, mock_retrieve, _mock_write
+    ):
+        response = self.client.post(
+            "/api/chat",
+            data={"q": "what happened with the school budget?"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["error"], "")
+        self.assertIn("school budget", body["answer"])
+        self.assertIsNone(mock_retrieve.call_args.args[0])
+
 
 class WriteAnswerTests(SimpleTestCase):
+    def test_bare_denial_keeps_a_follow_up(self):
+        from api.chat_answer import _bare_denial
+
+        self.assertTrue(
+            _bare_denial(
+                "Nothing in the Fall River Mirror's records mentions Joe Biden visiting Fall River."
+            )
+        )
+        self.assertFalse(
+            _bare_denial(
+                "There is no record of Joe Biden visiting Fall River. "
+                "The records show he signed Juneteenth into law, and a proclamation in his name was read at a local ceremony."
+            )
+        )
+
     def test_pretty_meeting_date(self):
         self.assertEqual(_pretty_meeting_date("06-24-2026"), "June 24, 2026")
 

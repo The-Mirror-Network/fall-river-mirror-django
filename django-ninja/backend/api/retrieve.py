@@ -366,7 +366,7 @@ def search_needles(text: str) -> list[str]:
 
 def _clean_topic_phrase(topic: str) -> str:
     """Drop Fall River boilerplate; keep the subject (e.g. algae)."""
-    text = (topic or "").strip(" ?.,!")
+    text = (topic or "").strip(" ?.,!\"'")
     if not text:
         return ""
     boilerplate = re.compile(
@@ -389,11 +389,24 @@ def _clean_topic_phrase(topic: str) -> str:
     ):
         text = parts[0].strip(" ?.,!")
     text = re.sub(r"^(?:the|a|an)\s+", "", text, flags=re.IGNORECASE)
-    return text
+    text = re.sub(
+        r"\b(?:this year|so far this year|this month|this week|so far)\b",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
+    return re.sub(r"\s+", " ", text).strip(" ?.,!")
 
 
 def _topic_phrase(text: str) -> str:
     patterns = (
+        r"\bwhat (?:has|have|did) (.+?) said about (?:the )?(.+?)(?:\?|$)",
+        r"\b(?:was|were|is|are) there (?:a |an )?(?:controversy|problem|issue|fight|dispute|scandal|debate) (?:on|about|over|with|regarding) (?:the )?(.+?)(?:\?|$)",
+        r"\b(?:what(?:'s| is)|whats)\s+(?:the\s+)?story\s+(?:behind|of|about)\s+(.+?)(?:\?|$)",
+        r"\bstory\s+(?:behind|of|about)\s+(.+?)(?:\?|$)",
+        r"\b(?:search|look)\s+up\s+[\"']?(.+?)[\"']?\s*(?:\?|$)",
+        r"\bwhat about\s+(.+?)(?:\?|$)",
+        r"\b(?:has|have)\s+(.+?)\s+ever\b",
         r"\b(?:what do you know about|what do we know about|do you know about|know about)\s+(.+?)(?:\?|$)",
         r"\bwhat are (?:the )?(?:common |major |main |biggest )?"
         r"(?:issues|problems|concerns|complaints|disputes)"
@@ -412,7 +425,8 @@ def _topic_phrase(text: str) -> str:
     for pattern in patterns:
         match = re.search(pattern, (text or ""), flags=re.IGNORECASE)
         if match:
-            return _clean_topic_phrase(match.group(1))
+            phrase = " ".join(part.strip() for part in match.groups() if part)
+            return _clean_topic_phrase(phrase)
     return ""
 
 
@@ -589,6 +603,18 @@ def _filter_terms(needles: list[str]) -> list[str]:
     return needles[:1]
 
 
+def _keyword_sql_terms(terms: list[str]) -> list[str]:
+    """Terms safe to require in SQL. Collapsed pairs (jasielcorreia) stay in scoring."""
+    collapsed = {
+        left + right
+        for left in terms
+        for right in terms
+        if left != right and left + right in terms
+    }
+    kept = [term for term in terms if term not in collapsed]
+    return kept or list(terms)
+
+
 def _keyword_filter(terms: list[str], *fields: str) -> Q:
     filters = _filter_terms(terms)
     if not filters:
@@ -646,6 +672,7 @@ def _keyword_retrieve(
     """Literal substring search to catch obscure names vector search can miss."""
     if not terms:
         return []
+    sql_terms = _keyword_sql_terms(terms)
     hits: list[RetrieveHit] = []
     fetch_limit = max(per_source * 4, 12)
 
@@ -653,7 +680,7 @@ def _keyword_retrieve(
         qs = Anchor.objects.select_related("transcript", "transcript__category")
         qs = filter_by_meeting_date(qs, "transcript__meeting_date", date_from, date_to)
         qs = qs.filter(
-            _keyword_filter(terms, "text_to_embed", "anchor_text", "anchor_headline")
+            _keyword_filter(sql_terms, "text_to_embed", "anchor_text", "anchor_headline")
         )[:fetch_limit]
         rows = _top_keyword_rows(
             list(qs),
@@ -696,7 +723,7 @@ def _keyword_retrieve(
         )
         qs = filter_by_meeting_date(qs, "transcript__meeting_date", date_from, date_to)
         qs = qs.filter(
-            _keyword_filter(terms, "title", "content", "bullet_points")
+            _keyword_filter(sql_terms, "title", "content", "bullet_points")
         )[:fetch_limit]
         article_k = min(per_source, 8) if len(wanted) > 1 else per_source
         rows = _top_keyword_rows(
@@ -732,7 +759,7 @@ def _keyword_retrieve(
             "transcript", "committee", "transcript__category"
         )
         qs = filter_by_meeting_date(qs, "transcript__meeting_date", date_from, date_to)
-        qs = qs.filter(_keyword_filter(terms, "text"))[:fetch_limit]
+        qs = qs.filter(_keyword_filter(sql_terms, "text"))[:fetch_limit]
         rows = _top_keyword_rows(list(qs), terms, lambda row: row.text, per_source)
         for row in rows:
             youtube_id = ""
@@ -761,7 +788,7 @@ def _keyword_retrieve(
     if SOURCE_MINUTES in wanted:
         qs = MeetingMinuteChunk.objects.select_related("committee")
         qs = filter_by_meeting_date(qs, "meeting_date", date_from, date_to)
-        qs = qs.filter(_keyword_filter(terms, "text"))[:fetch_limit]
+        qs = qs.filter(_keyword_filter(sql_terms, "text"))[:fetch_limit]
         rows = _top_keyword_rows(list(qs), terms, lambda row: row.text, per_source)
         for row in rows:
             hits.append(
@@ -779,7 +806,7 @@ def _keyword_retrieve(
     if SOURCE_AGENDAS in wanted:
         qs = AgendaChunk.objects.select_related("committee")
         qs = filter_by_meeting_date(qs, "meeting_date", date_from, date_to)
-        qs = qs.filter(_keyword_filter(terms, "text"))[:fetch_limit]
+        qs = qs.filter(_keyword_filter(sql_terms, "text"))[:fetch_limit]
         rows = _top_keyword_rows(list(qs), terms, lambda row: row.text, per_source)
         for row in rows:
             hits.append(

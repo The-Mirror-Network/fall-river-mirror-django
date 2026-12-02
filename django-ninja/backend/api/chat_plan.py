@@ -211,6 +211,45 @@ def year_window(today: date | None = None) -> tuple[date, date]:
     return date(day.year, 1, 1), day
 
 
+def referential_followup(question: str) -> bool:
+    """True when the turn points at the previous answer ("links to those meetings")."""
+    words = re.findall(r"[a-z0-9']+", (question or "").lower())
+    if not any(word in {"those", "these", "that", "them", "same", "previous", "above", "earlier"} for word in words):
+        return False
+    noise = _THIN_TOPIC_WORDS | {
+        "can",
+        "could",
+        "please",
+        "provide",
+        "give",
+        "show",
+        "send",
+        "some",
+        "any",
+        "to",
+        "for",
+        "me",
+        "my",
+        "you",
+        "your",
+        "link",
+        "links",
+        "url",
+        "urls",
+        "article",
+        "articles",
+        "story",
+        "stories",
+        "source",
+        "sources",
+        "record",
+        "records",
+        "meeting",
+        "meetings",
+    }
+    return not any(word not in noise for word in words)
+
+
 def _topic_from_question(question: str) -> str:
     """Strip relative-time and filler phrases, leaving the subject to embed.
 
@@ -300,6 +339,14 @@ def _rules_plan(question: str, today: date, history=None) -> QueryPlan | None:
 
 def _finalize(plan: QueryPlan, question: str, history) -> QueryPlan:
     """Fill topic/search from this turn or history; clear dates for all-time."""
+    if referential_followup(question):
+        previous = _history_topic(history)
+        return QueryPlan(
+            date_from=None,
+            date_to=None,
+            topic=previous,
+            search_text=previous,
+        )
     topic = (plan.topic or plan.search_text or _topic_from_question(question) or _history_topic(history)).strip()
     search = (plan.search_text or topic).strip()
     date_from, date_to = plan.date_from, plan.date_to

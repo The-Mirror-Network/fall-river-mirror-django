@@ -16,7 +16,7 @@ from api.clip_export import (
 )
 from api.chat_answer import write_answer
 from api.chat_gate import get_or_create_reader, normalize_email, set_chat_gate_cookie, touch_reader
-from api.chat_plan import banter_reply, plan_question
+from api.chat_plan import banter_reply, plan_question, referential_followup
 from api.comics import apply_kind_filter, article_kind, comic_cover_image_url, comic_panels_for, comic_q, is_comic
 from api.markets import cached_quotes
 from api.weather import cached_conditions
@@ -485,20 +485,23 @@ def chat(request, payload: ChatIn):
     if re.search(r"\bhow many\b|\bin total\b|\bentire time\b", question, re.I):
         limit = max(limit, CHAT_MAX_HITS)
     vector = None
+    subject_question = (
+        plan.search_text
+        if referential_followup(question) and (plan.search_text or "").strip()
+        else question
+    )
     embed_text = (
-        chat_subject(question, plan.search_text)
+        chat_subject(subject_question, plan.search_text)
         or (plan.search_text or "").strip()
         or question.strip()
     )
+    keyword_text = embed_text or question
     if embed_text:
         try:
             vector = embed_query(embed_text)
-        except EmbeddingError as exc:
-            return 503, ChatOut(
-                answer="",
-                items=[],
-                error=str(exc) or "Embedding unavailable",
-            )
+        except EmbeddingError:
+            logger.warning("chat embedding unavailable; searching by keywords")
+            vector = None
     try:
         hits = retrieve(
             vector,
@@ -506,7 +509,7 @@ def chat(request, payload: ChatIn):
             k=limit,
             date_from=plan.date_from,
             date_to=plan.date_to,
-            keyword_text=question,
+            keyword_text=keyword_text,
         )
         written = write_answer(question, plan, hits, history=payload.history)
         hits = attach_articles(attach_mentioned_meetings(written.text, hits))
