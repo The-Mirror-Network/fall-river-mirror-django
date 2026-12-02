@@ -6,6 +6,7 @@ from app.django_environment import (
     resolve_django_environment,
     warn_invalid_django_environment,
 )
+from config.email_config import email_settings_from_env
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -209,11 +210,18 @@ if _trusted_proxy_count:
     except ValueError:
         pass
 
-# Email backend (console in dev, locmem in tests, configurable for prod)
-EMAIL_BACKEND = os.environ.get(
-    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
-)
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@fallrivermirror.com")
+# Email. SMTP when EMAIL_HOST, EMAIL_HOST_USER, and EMAIL_HOST_PASSWORD are set.
+# Otherwise one-time codes print in the API log. Tests force the locmem backend.
+_email = email_settings_from_env(os.environ)
+EMAIL_BACKEND = _email["EMAIL_BACKEND"]
+EMAIL_HOST = _email["EMAIL_HOST"]
+EMAIL_PORT = _email["EMAIL_PORT"]
+EMAIL_HOST_USER = _email["EMAIL_HOST_USER"]
+EMAIL_HOST_PASSWORD = _email["EMAIL_HOST_PASSWORD"]
+EMAIL_USE_TLS = _email["EMAIL_USE_TLS"]
+EMAIL_USE_SSL = _email["EMAIL_USE_SSL"]
+DEFAULT_FROM_EMAIL = _email["DEFAULT_FROM_EMAIL"]
+SERVER_EMAIL = _email["SERVER_EMAIL"]
 
 # Image cache TTL (seconds) for VERSIONED image URLs (?v= param).
 # Default: 1 year (31536000) for cache-busting versioned URLs.
