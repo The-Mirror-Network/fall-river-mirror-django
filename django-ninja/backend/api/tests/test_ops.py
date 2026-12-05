@@ -31,6 +31,7 @@ class PipelineOpsStubTests(SimpleTestCase):
             "rag",
             "comics",
             "auth",
+            "pipeline-debug-logs",
         ):
             self.assertIn(name, tags)
 

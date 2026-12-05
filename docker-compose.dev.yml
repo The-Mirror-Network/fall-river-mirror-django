@@ -1,10 +1,16 @@
 services:
+  django-ninja-frontend-dev:
+    environment:
+      DJANGO_PUBLIC_URL: https://${TAILSCALE_MAGICDNS_HOSTNAME}.${TAILNET_DNS_SUFFIX}
+      ASTRO_BEHIND_HTTPS_PROXY: "1"
+
   django-ninja-api:
     profiles: [django-ninja-dev]
     volumes:
       - ./django-ninja/backend:/app
       - .:/code:ro
     environment:
+      DJANGO_ENVIRONMENT: dev
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: "*"
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}

@@ -4,8 +4,9 @@
 #   (django-ninja-dev: Postgres + Django API + Astro dev server on :4321)
 #   Django prod sim:     docker compose --profile django-ninja-prod up --build
 #   Staging (prod, no Caddy): docker compose -f docker-compose.yml -f docker-compose.staging.yml --profile staging up -d
-#   Staging does not start Postgres. It uses the dev database via the fr-mirror-shared-db network (alias shared-django-db).
-#   Prod (AI only):      docker compose --profile prod up -d
+#   Staging does not start Postgres. Set DJANGO_DB_HOST=shared-django-db so the API uses the dev database on fr-mirror-shared-db.
+#   Prod site:           docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile django-ninja-prod up -d
+#   Prod starts its own Postgres (DJANGO_DB_HOST=django-ninja-db). It does not join fr-mirror-shared-db.
 #   Prod includes Caddy (HTTPS) for Typesense on TYPESENSE_SEARCH_HOST; set it in .env / .env.prod.
 #   Typesense API is bound to 127.0.0.1:8108 on the host so browsers use HTTPS via Caddy, not raw 8108 from the internet.
 services:
@@ -80,7 +81,7 @@ services:
     env_file:
       - .env
     environment:
-      DJANGO_DB_HOST: django-ninja-db
+      DJANGO_DB_HOST: ${DJANGO_DB_HOST:-django-ninja-db}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
