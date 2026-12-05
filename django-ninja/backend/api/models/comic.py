@@ -59,6 +59,7 @@ class ComicRun(models.Model):
     revision = models.PositiveIntegerField(default=0)
     feedback_log = models.JSONField(blank=True, default=list)
     preview_token_hash = models.CharField(max_length=64, blank=True, default="")
+    preview_token_issued_at = models.DateTimeField(null=True, blank=True)
     error = models.TextField(blank=True, default="")
     article = models.ForeignKey(
         "api.Article",

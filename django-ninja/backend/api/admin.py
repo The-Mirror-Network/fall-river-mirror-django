@@ -8,10 +8,16 @@ from django.urls import path, reverse
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
+from django import forms
+from django.contrib import messages
+from django.utils import timezone
+
 from api.admin_site import EmailOrUsernameAdminSite
 from api.models import (
     AgendaChunk,
     Anchor,
+    ApiClientToken,
+    ApiClientTokenAudit,
     Art,
     Article,
     ArticleType,
@@ -31,6 +37,13 @@ from api.models import (
     TranscriptChunk,
     UserProfile,
     VideoQueue,
+)
+from api.models.api_client_token import (
+    DEFAULT_TOKEN_SCOPES,
+    SCOPE_CATALOG,
+    SCOPE_COMICS_PUBLISH,
+    generate_token_plaintext,
+    normalize_scopes,
 )
 from api.models.category import UNCATEGORIZED_NAME
 from app.agent_kit.utility_classes.run_logging import decompress_payload_bytes
@@ -695,6 +708,7 @@ class ComicRunAdmin(admin.ModelAdmin):
         "storyline",
         "feedback_log",
         "preview_token_hash",
+        "preview_token_issued_at",
         "error",
         "source_meta",
         "created_at",
@@ -789,3 +803,149 @@ class ComicRunAdmin(admin.ModelAdmin):
             "Approve and publish",
             lambda run: approve_and_publish(run.pk, user=request.user),
         )
+
+
+class ApiClientTokenAdminForm(forms.ModelForm):
+    scopes = forms.MultipleChoiceField(
+        choices=SCOPE_CATALOG,
+        widget=forms.CheckboxSelectMultiple,
+        required=True,
+        help_text="comics:publish is off by default. There is no all-scopes shortcut.",
+    )
+
+    class Meta:
+        model = ApiClientToken
+        fields = ("name", "scopes", "expires_at", "note")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields["scopes"].initial = normalize_scopes(self.instance.scopes)
+        else:
+            self.fields["scopes"].initial = list(DEFAULT_TOKEN_SCOPES)
+            # Ensure publish stays unchecked even if someone reorders defaults.
+            self.fields["scopes"].initial = [
+                s for s in self.fields["scopes"].initial if s != SCOPE_COMICS_PUBLISH
+            ]
+
+    def clean_scopes(self):
+        return normalize_scopes(self.cleaned_data.get("scopes") or [])
+
+
+@admin.register(ApiClientToken)
+class ApiClientTokenAdmin(admin.ModelAdmin):
+    form = ApiClientTokenAdminForm
+    list_display = (
+        "name",
+        "token_prefix",
+        "scopes_display",
+        "expires_at",
+        "revoked_at",
+        "last_used_at",
+        "created_at",
+        "created_by",
+    )
+    list_filter = ("revoked_at", "expires_at", "created_at")
+    search_fields = ("name", "token_prefix", "note")
+    ordering = ("-created_at",)
+    readonly_fields = (
+        "token_prefix",
+        "token_hash",
+        "created_by",
+        "created_at",
+        "revoked_at",
+        "last_used_at",
+    )
+    actions = ("revoke_selected",)
+
+    def get_fields(self, request, obj=None):
+        if obj:
+            return (
+                "name",
+                "token_prefix",
+                "scopes",
+                "expires_at",
+                "revoked_at",
+                "last_used_at",
+                "created_by",
+                "created_at",
+                "note",
+            )
+        return ("name", "scopes", "expires_at", "note")
+
+    @admin.display(description="scopes")
+    def scopes_display(self, obj: ApiClientToken) -> str:
+        return ", ".join(normalize_scopes(obj.scopes)) or "—"
+
+    def save_model(self, request, obj, form, change):
+        obj.scopes = form.cleaned_data.get("scopes") or list(DEFAULT_TOKEN_SCOPES)
+        if not change:
+            plaintext = generate_token_plaintext()
+            obj.assign_plaintext(plaintext)
+            obj.created_by = request.user if request.user.is_authenticated else None
+            super().save_model(request, obj, form, change)
+            request._api_token_plaintext = plaintext  # noqa: SLF001
+        else:
+            super().save_model(request, obj, form, change)
+
+    def response_add(self, request, obj, post_url_continue=None):
+        plaintext = getattr(request, "_api_token_plaintext", None)
+        if plaintext:
+            self.message_user(
+                request,
+                (
+                    "API token created. Copy it now — it will not be shown again: "
+                    f"{plaintext}"
+                ),
+                level=messages.WARNING,
+            )
+        return super().response_add(request, obj, post_url_continue=post_url_continue)
+
+    @admin.action(description="Revoke selected tokens")
+    def revoke_selected(self, request, queryset):
+        now = timezone.now()
+        updated = queryset.filter(revoked_at__isnull=True).update(revoked_at=now)
+        self.message_user(request, f"Revoked {updated} token(s).")
+
+
+@admin.register(ApiClientTokenAudit)
+class ApiClientTokenAuditAdmin(admin.ModelAdmin):
+    list_display = (
+        "created_at",
+        "action",
+        "status",
+        "success",
+        "actor",
+        "token_prefix",
+        "token_name",
+        "object_type",
+        "object_id",
+    )
+    list_filter = ("success", "status", "action", "created_at")
+    search_fields = ("action", "actor", "token_prefix", "token_name", "error")
+    ordering = ("-created_at",)
+    readonly_fields = (
+        "token",
+        "token_prefix",
+        "token_name",
+        "actor",
+        "action",
+        "object_type",
+        "object_id",
+        "success",
+        "status",
+        "error",
+        "ip",
+        "user_agent",
+        "created_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
