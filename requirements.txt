@@ -1,5 +1,5 @@
 fastapi[standard]>=0.113.0,<0.114.0
-pydantic>=2.7.0,<3.0.0
+pydantic>=2.12.0,<3.0.0
 python-dotenv>=1.0.0
 xai-sdk
 anthropic>=0.40.0
@@ -15,6 +15,9 @@ openai>=1.0.0
 yt-dlp
 playwright>=1.44.0
 requests>=2.31.0
+# Official MCP Python SDK (also pinned in django-ninja/backend/requirements.txt)
+mcp>=2.3.0,<3
+uvicorn>=0.31.1
 
 # Testing dependencies
 pytest>=7.4.0

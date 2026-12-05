@@ -58,7 +58,7 @@ jobs:
         env:
           DJANGO_SECRET_KEY: ci-only
           DJANGO_DEBUG: "0"
-        run: python manage.py test api.tests.test_comics api.tests.test_comic_runs api.tests.test_meeting_dates --settings=config.test_settings
+        run: python manage.py test api.tests.test_comics api.tests.test_comic_runs api.tests.test_meeting_dates api.tests.test_api_client_token api.tests.test_preview_tokens api.tests.test_mcp_comics --settings=config.test_settings
 
       - name: Pytest
         run: pytest
