@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 INSTRUCTIONS = (
     "This is the Fall River Mirror editorial MCP. First tools are comics. "
-    "create_comic spends OpenAI credits (gpt-image-1 panels) and stops at "
+    "create_comic spends OpenAI credits (gpt-image-2.6-flare panels) and stops at "
     "in_review (or draft if no_image); it never publishes. publish_run exists "
     "only for tokens with comics:publish, which Alfred should not have. "
     "Preview URLs are secret, expire (default 72 hours), and should be sent to "
@@ -312,7 +312,7 @@ def get_comic_run(ctx: Context, run_id: int) -> dict:
     description=(
         "Create a new comic strip for a series (default rats-and-chickens) from recent "
         "city anchors, or from one news article if from_id or from_slug is set. Drawing "
-        "panels calls OpenAI (gpt-image-1) and spends credits; set no_image=true for a "
+        "panels calls OpenAI (gpt-image-2.6-flare) and spends credits; set no_image=true for a "
         "faster text-only draft. The run is left in_review (or draft if no_image) and "
         "is not published. Confirm with Ronald before creating a drawn strip."
     ),

@@ -144,8 +144,8 @@ COMICS_SERVICE_KEY=
 # Preview link TTL hours (default 72)
 COMIC_PREVIEW_TOKEN_TTL_HOURS=72
 
-# Image model for panel draws (default gpt-image-1)
-COMIC_IMAGE_MODEL=gpt-image-1
+# Image model for panel draws (default gpt-image-2.6-flare)
+COMIC_IMAGE_MODEL=gpt-image-2.6-flare
 
 # MCP DNS-rebinding allowlist (comma-separated; never *). Defaults cover
 # django-mirror-dev / django-mirror MagicDNS + localhost.

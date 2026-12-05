@@ -177,9 +177,9 @@ def test_draw_panel_delegates_to_walt():
         "app.agent_kit.agents.artists.walt_medeiros.WaltMedeiros.generate_panel_image",
         return_value={"image_url": "data:...", "error": None},
     ) as mock_draw:
-        out = creator.draw_panel(strip, 0, image_model="gpt-image-1")
+        out = creator.draw_panel(strip, 0, image_model="gpt-image-2.6-flare")
     assert out["image_url"] == "data:..."
     mock_draw.assert_called_once()
     kwargs = mock_draw.call_args.kwargs
     assert kwargs["panel_number"] == 1
-    assert kwargs["model"] == "gpt-image-1"
+    assert kwargs["model"] == "gpt-image-2.6-flare"

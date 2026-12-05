@@ -754,7 +754,7 @@ labeled `stages` map, in pipeline order:
 | `extraction`       | Anchor extraction (Gemma Nye, 4-pass)  | full 4-pass wall time (incl. Gemini cache I/O)  |
 | `article_writing`  | Article body                           | FR J1 body generation                           |
 | `bullet_points`    | Bullet-point summary                   | bullet generation                               |
-| `image_generation` | Cover image                            | `gpt-image-1` generation                        |
+| `image_generation` | Cover image                            | `gpt-image-2.6-flare` generation                |
 
 Each stage carries a human `duration` (`MM:SS`, auto `HH:MM:SS` past an hour)
 and a numeric `elapsed_seconds` (kept so `totals` stay exact). Stages that hit

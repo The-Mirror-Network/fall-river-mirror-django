@@ -6,6 +6,7 @@ import re
 from django.db.models import Case, DateField, F, Func, Value, When
 
 MEETING_DATE_RE = r"^\d{1,2}-\d{1,2}-\d{4}$"
+ISO_MEETING_DATE_RE = r"^\d{4}-\d{2}-\d{2}$"
 _MONTHS = {
     "january": 1,
     "february": 2,
@@ -68,6 +69,10 @@ def meeting_date_annotation(field: str = "transcript__meeting_date"):
         When(
             **{f"{field}__regex": MEETING_DATE_RE},
             then=ToDate(F(field), Value("MM-DD-YYYY")),
+        ),
+        When(
+            **{f"{field}__regex": ISO_MEETING_DATE_RE},
+            then=ToDate(F(field), Value("YYYY-MM-DD")),
         ),
         default=None,
         output_field=DateField(),

@@ -2,7 +2,7 @@ import logging
 import re
 
 from django.db.models import Case, Count, DateField, F, Prefetch, Q, Value, When
-from django.http import HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.utils.text import slugify
 from ninja import Field, NinjaAPI, Schema
 from pydantic import ConfigDict
@@ -20,6 +20,7 @@ from api.chat_plan import banter_reply, plan_question
 from api.comics import apply_kind_filter, article_kind, comic_cover_image_url, comic_panels_for, comic_q, is_comic
 from api.markets import cached_quotes
 from api.weather import cached_conditions
+from api.document_search import civic_pdf_path, search_civic_documents
 from api.embeddings import EmbeddingError, embed_query
 from api.meeting_dates import ToDate
 from api.models import Article, Art, Category
@@ -112,6 +113,9 @@ class SearchHitOut(Schema):
     published_at: str
     meeting_date: str = ""
     image_url: str = ""
+    kind: str = "article"
+    page_number: int | None = None
+    row_id: int | None = None
 
 
 class SearchOut(Schema):
@@ -490,15 +494,13 @@ def chat(request, payload: ChatIn):
         or (plan.search_text or "").strip()
         or question.strip()
     )
+    keyword_text = embed_text or question
     if embed_text:
         try:
             vector = embed_query(embed_text)
-        except EmbeddingError as exc:
-            return 503, ChatOut(
-                answer="",
-                items=[],
-                error=str(exc) or "Embedding unavailable",
-            )
+        except EmbeddingError:
+            logger.warning("chat embedding unavailable; searching by keywords")
+            vector = None
     try:
         hits = retrieve(
             vector,
@@ -506,7 +508,7 @@ def chat(request, payload: ChatIn):
             k=limit,
             date_from=plan.date_from,
             date_to=plan.date_to,
-            keyword_text=question,
+            keyword_text=keyword_text,
         )
         written = write_answer(question, plan, hits, history=payload.history)
         hits = attach_articles(attach_mentioned_meetings(written.text, hits))
@@ -535,6 +537,40 @@ def _category_names_for_slugs(raw: str) -> list[str]:
     return names
 
 
+@api.post("/documents/sync", tags=["pipeline"])
+def sync_civic_documents(request):
+    """Download every agenda and minutes file that is not already saved.
+
+    Meant for the weekly timer. The download keeps running after this returns.
+    A second call while the first is still going does not start another copy.
+    """
+    from api.civic_sync import start_civic_sync
+
+    return start_civic_sync()
+
+
+@api.get("/documents/sync", tags=["pipeline"])
+def sync_civic_documents_status(request):
+    """How far the latest agenda and minutes download got."""
+    from api.civic_sync import civic_sync_status
+
+    return civic_sync_status()
+
+
+@api.get("/documents/{kind}/{row_id}")
+def civic_document_file(request, kind: str, row_id: int):
+    """The stored agenda or minutes file for an in-page preview."""
+    try:
+        path = civic_pdf_path(kind, row_id)
+    except FileNotFoundError as exc:
+        raise Http404("Document not found") from exc
+    return FileResponse(path.open("rb"), content_type="application/pdf", as_attachment=False)
+
+
+def _wants_documents(raw: str) -> bool:
+    return (raw or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 @api.get("/search", response={200: SearchOut, 503: SearchOut}, tags=["newspaper"])
 def search(
     request,
@@ -543,6 +579,7 @@ def search(
     page_size: int = 15,
     limit: int | None = None,
     categories: str = "",
+    docs: str = "",
 ):
     """Search titled articles in Typesense (title + body)."""
     size = limit if limit is not None else page_size
@@ -558,20 +595,26 @@ def search(
             error=str(exc) or "Typesense unavailable",
         )
     extras = _search_meta_by_slug([hit.slug for hit in result.items if hit.slug])
+    items = [
+        SearchHitOut(
+            slug=hit.slug,
+            title=hit.title,
+            summary=hit.summary,
+            category=hit.category,
+            published_at=hit.published_at,
+            meeting_date=(extras.get(hit.slug) or {}).get("meeting_date")
+            or hit.meeting_date,
+            image_url=(extras.get(hit.slug) or {}).get("image_url") or "",
+        )
+        for hit in result.items
+    ]
+    if _wants_documents(docs) and page <= 1 and (q or "").strip():
+        items = [
+            SearchHitOut(**row, image_url="")
+            for row in search_civic_documents(q, limit=8)
+        ] + items
     return SearchOut(
-        items=[
-            SearchHitOut(
-                slug=hit.slug,
-                title=hit.title,
-                summary=hit.summary,
-                category=hit.category,
-                published_at=hit.published_at,
-                meeting_date=(extras.get(hit.slug) or {}).get("meeting_date")
-                or hit.meeting_date,
-                image_url=(extras.get(hit.slug) or {}).get("image_url") or "",
-            )
-            for hit in result.items
-        ],
+        items=items,
         found=result.found,
         page=result.page,
         page_size=result.page_size,

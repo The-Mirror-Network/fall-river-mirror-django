@@ -459,8 +459,8 @@ def _strip_to_script(strip) -> dict:
 
 
 def _image_model_name() -> str:
-    raw = (getattr(settings, "COMIC_IMAGE_MODEL", None) or "gpt-image-1").strip()
-    return raw or "gpt-image-1"
+    raw = (getattr(settings, "COMIC_IMAGE_MODEL", None) or "gpt-image-2.6-flare").strip()
+    return raw or "gpt-image-2.6-flare"
 
 
 def _append_feedback(run, entry: dict) -> None:

@@ -236,7 +236,7 @@ DJANGO_PUBLIC_URL = (os.environ.get("DJANGO_PUBLIC_URL") or "").rstrip("/")
 # Comics HITL (optional; unset key means only staff session can call comic write APIs)
 COMICS_SERVICE_KEY = os.environ.get("COMICS_SERVICE_KEY", "")
 COMIC_PREVIEW_TOKEN_TTL_HOURS = int(os.environ.get("COMIC_PREVIEW_TOKEN_TTL_HOURS", "72"))
-COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-1")
+COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-2.6-flare")
 
 # MCP Streamable HTTP (/mcp). Comma-separated hosts; never use *.
 # Defaults cover Tailscale MagicDNS + localhost (host and host:* forms added in code).

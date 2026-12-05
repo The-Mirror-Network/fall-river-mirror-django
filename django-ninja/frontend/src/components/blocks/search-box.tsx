@@ -14,6 +14,7 @@ type SearchBoxProps = {
   typeahead?: boolean;
   iconOnly?: boolean;
   categories?: CategoryLink[];
+  documents?: boolean;
 };
 
 export function SearchBox({
@@ -23,6 +24,7 @@ export function SearchBox({
   typeahead = true,
   iconOnly = false,
   categories = [],
+  documents = false,
 }: SearchBoxProps) {
   const listId = useId();
   const generatedId = useId();
@@ -118,6 +120,7 @@ export function SearchBox({
   const field = (
     <search>
     <form action="/search/" method="get">
+      {documents ? <input type="hidden" name="docs" value="1" /> : null}
       <label htmlFor={inputId} className="sr-only">
         Search articles
       </label>
