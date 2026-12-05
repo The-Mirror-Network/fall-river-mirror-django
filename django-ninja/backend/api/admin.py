@@ -8,14 +8,23 @@ from django.urls import path, reverse
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
+from django import forms
+from django.contrib import messages
+from django.utils import timezone
+
 from api.admin_site import EmailOrUsernameAdminSite
 from api.models import (
     AgendaChunk,
     Anchor,
+    ApiClientToken,
+    ApiClientTokenAudit,
     Art,
     Article,
     ArticleType,
     Category,
+    ComicRun,
+    ComicRunPanel,
+    ComicSeries,
     FactCheckRemoval,
     Journalist,
     MeetingMinuteChunk,
@@ -28,6 +37,13 @@ from api.models import (
     TranscriptChunk,
     UserProfile,
     VideoQueue,
+)
+from api.models.api_client_token import (
+    DEFAULT_TOKEN_SCOPES,
+    SCOPE_CATALOG,
+    SCOPE_COMICS_PUBLISH,
+    generate_token_plaintext,
+    normalize_scopes,
 )
 from api.models.category import UNCATEGORIZED_NAME
 from app.agent_kit.utility_classes.run_logging import decompress_payload_bytes
@@ -637,3 +653,299 @@ class PipelineDebugLogArchiveAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return request.user.is_staff
+
+
+@admin.register(ComicSeries)
+class ComicSeriesAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "slug",
+        "name",
+        "creator_name",
+        "artist_name",
+        "panel_count",
+        "is_active",
+        "created_at",
+    )
+    search_fields = ("slug", "name", "creator_name", "artist_name")
+    list_filter = ("is_active",)
+    ordering = ("name",)
+
+
+class ComicRunPanelInline(admin.TabularInline):
+    model = ComicRunPanel
+    extra = 0
+    fields = ("panel_index", "revision", "art", "is_selected", "preview_thumb", "created_at")
+    readonly_fields = ("preview_thumb", "created_at")
+    ordering = ("panel_index", "-revision")
+
+    @admin.display(description="preview")
+    def preview_thumb(self, obj: ComicRunPanel) -> str:
+        if not obj.art_id:
+            return "—"
+        # Link to Art admin (public /api/image 404s for unpublished run art).
+        url = reverse("admin:api_art_change", args=[obj.art_id])
+        return format_html('<a href="{}">art #{}</a>', url, obj.art_id)
+
+
+@admin.register(ComicRun)
+class ComicRunAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "series",
+        "status",
+        "script_title",
+        "revision",
+        "created_at",
+        "approved_at",
+        "published_at",
+    )
+    list_filter = ("status", "series", "created_at")
+    search_fields = ("script", "error", "series__slug", "series__name")
+    ordering = ("-created_at",)
+    readonly_fields = (
+        "script",
+        "storyline",
+        "feedback_log",
+        "preview_token_hash",
+        "preview_token_issued_at",
+        "error",
+        "source_meta",
+        "created_at",
+        "updated_at",
+        "approved_at",
+        "published_at",
+    )
+    inlines = (ComicRunPanelInline,)
+    actions = (
+        "approve_selected",
+        "reject_selected",
+        "request_changes_selected",
+        "publish_selected",
+        "approve_and_publish_selected",
+    )
+    change_form_template = None  # actions cover approve/publish; buttons via actions
+
+    @admin.display(description="title")
+    def script_title(self, obj: ComicRun) -> str:
+        return obj.title or "—"
+
+    def _run_action(self, request, queryset, action_name: str, fn):
+        from api.comics import ComicPublishError
+
+        ok = 0
+        for run in queryset:
+            try:
+                fn(run)
+                ok += 1
+            except ComicPublishError as exc:
+                self.message_user(
+                    request,
+                    f"Run {run.pk}: {exc}",
+                    level="error",
+                )
+        if ok:
+            self.message_user(request, f"{action_name} succeeded for {ok} run(s).")
+
+    @admin.action(description="Approve selected (in_review → approved)")
+    def approve_selected(self, request, queryset):
+        from api.comics import approve_run
+
+        self._run_action(
+            request,
+            queryset,
+            "Approve",
+            lambda run: approve_run(run.pk, user=request.user),
+        )
+
+    @admin.action(description="Reject selected")
+    def reject_selected(self, request, queryset):
+        from api.comics import reject_run
+
+        self._run_action(
+            request,
+            queryset,
+            "Reject",
+            lambda run: reject_run(run.pk, reason="Rejected in admin", user=request.user),
+        )
+
+    @admin.action(description="Request changes (back to draft)")
+    def request_changes_selected(self, request, queryset):
+        from api.comics import request_changes_run
+
+        self._run_action(
+            request,
+            queryset,
+            "Request changes",
+            lambda run: request_changes_run(
+                run.pk, feedback="Please revise (admin)", user=request.user
+            ),
+        )
+
+    @admin.action(description="Publish selected (approved → published)")
+    def publish_selected(self, request, queryset):
+        from api.comics import publish_run
+
+        self._run_action(
+            request,
+            queryset,
+            "Publish",
+            lambda run: publish_run(run.pk),
+        )
+
+    @admin.action(description="Approve and publish selected")
+    def approve_and_publish_selected(self, request, queryset):
+        from api.comics import approve_and_publish
+
+        self._run_action(
+            request,
+            queryset,
+            "Approve and publish",
+            lambda run: approve_and_publish(run.pk, user=request.user),
+        )
+
+
+class ApiClientTokenAdminForm(forms.ModelForm):
+    scopes = forms.MultipleChoiceField(
+        choices=SCOPE_CATALOG,
+        widget=forms.CheckboxSelectMultiple,
+        required=True,
+        help_text="comics:publish is off by default. There is no all-scopes shortcut.",
+    )
+
+    class Meta:
+        model = ApiClientToken
+        fields = ("name", "scopes", "expires_at", "note")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields["scopes"].initial = normalize_scopes(self.instance.scopes)
+        else:
+            self.fields["scopes"].initial = list(DEFAULT_TOKEN_SCOPES)
+            # Ensure publish stays unchecked even if someone reorders defaults.
+            self.fields["scopes"].initial = [
+                s for s in self.fields["scopes"].initial if s != SCOPE_COMICS_PUBLISH
+            ]
+
+    def clean_scopes(self):
+        return normalize_scopes(self.cleaned_data.get("scopes") or [])
+
+
+@admin.register(ApiClientToken)
+class ApiClientTokenAdmin(admin.ModelAdmin):
+    form = ApiClientTokenAdminForm
+    list_display = (
+        "name",
+        "token_prefix",
+        "scopes_display",
+        "expires_at",
+        "revoked_at",
+        "last_used_at",
+        "created_at",
+        "created_by",
+    )
+    list_filter = ("revoked_at", "expires_at", "created_at")
+    search_fields = ("name", "token_prefix", "note")
+    ordering = ("-created_at",)
+    readonly_fields = (
+        "token_prefix",
+        "token_hash",
+        "created_by",
+        "created_at",
+        "revoked_at",
+        "last_used_at",
+    )
+    actions = ("revoke_selected",)
+
+    def get_fields(self, request, obj=None):
+        if obj:
+            return (
+                "name",
+                "token_prefix",
+                "scopes",
+                "expires_at",
+                "revoked_at",
+                "last_used_at",
+                "created_by",
+                "created_at",
+                "note",
+            )
+        return ("name", "scopes", "expires_at", "note")
+
+    @admin.display(description="scopes")
+    def scopes_display(self, obj: ApiClientToken) -> str:
+        return ", ".join(normalize_scopes(obj.scopes)) or "—"
+
+    def save_model(self, request, obj, form, change):
+        obj.scopes = form.cleaned_data.get("scopes") or list(DEFAULT_TOKEN_SCOPES)
+        if not change:
+            plaintext = generate_token_plaintext()
+            obj.assign_plaintext(plaintext)
+            obj.created_by = request.user if request.user.is_authenticated else None
+            super().save_model(request, obj, form, change)
+            request._api_token_plaintext = plaintext  # noqa: SLF001
+        else:
+            super().save_model(request, obj, form, change)
+
+    def response_add(self, request, obj, post_url_continue=None):
+        plaintext = getattr(request, "_api_token_plaintext", None)
+        if plaintext:
+            self.message_user(
+                request,
+                (
+                    "API token created. Copy it now — it will not be shown again: "
+                    f"{plaintext}"
+                ),
+                level=messages.WARNING,
+            )
+        return super().response_add(request, obj, post_url_continue=post_url_continue)
+
+    @admin.action(description="Revoke selected tokens")
+    def revoke_selected(self, request, queryset):
+        now = timezone.now()
+        updated = queryset.filter(revoked_at__isnull=True).update(revoked_at=now)
+        self.message_user(request, f"Revoked {updated} token(s).")
+
+
+@admin.register(ApiClientTokenAudit)
+class ApiClientTokenAuditAdmin(admin.ModelAdmin):
+    list_display = (
+        "created_at",
+        "action",
+        "status",
+        "success",
+        "actor",
+        "token_prefix",
+        "token_name",
+        "object_type",
+        "object_id",
+    )
+    list_filter = ("success", "status", "action", "created_at")
+    search_fields = ("action", "actor", "token_prefix", "token_name", "error")
+    ordering = ("-created_at",)
+    readonly_fields = (
+        "token",
+        "token_prefix",
+        "token_name",
+        "actor",
+        "action",
+        "object_type",
+        "object_id",
+        "success",
+        "status",
+        "error",
+        "ip",
+        "user_agent",
+        "created_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+

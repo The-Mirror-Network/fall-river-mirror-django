@@ -1,4 +1,12 @@
 :80 {
+	handle /mcp {
+		reverse_proxy django-ninja-api:8000
+	}
+
+	handle /mcp/* {
+		reverse_proxy django-ninja-api:8000
+	}
+
 	handle /api/* {
 		reverse_proxy django-ninja-api:8000
 	}

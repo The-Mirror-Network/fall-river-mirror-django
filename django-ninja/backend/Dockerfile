@@ -6,7 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq-dev gcc ffmpeg \
+    && apt-get install -y --no-install-recommends \
+        libpq-dev gcc ffmpeg ghostscript tesseract-ocr tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
 COPY django-ninja/backend/requirements.txt /tmp/django-requirements.txt

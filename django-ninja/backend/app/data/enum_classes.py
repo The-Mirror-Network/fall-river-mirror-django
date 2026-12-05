@@ -58,8 +58,21 @@ class Extractor(str, Enum):
     GEMMA_NYE = "Gemma Nye"
 
 
+class ComicCreator(str, Enum):
+    """Comic creator personas. Values are the series display name.
+
+    New series get a member here and a line in
+    ``app.agent_kit.agents.comic_creators.COMIC_CREATOR_CLASSES``.
+    """
+
+    RATS_AND_CHICKENS = "Rats and Chickens"
+
+
 class ImageModel(str, Enum):
+    # Kept for historical Art.model rows and API clients that still send this
+    # value. OpenAI shut gpt-image-1 down on 2026-10-23; do not use as a default.
     GPT_IMAGE_1 = "gpt-image-1"
+    GPT_IMAGE_2_6_FLARE = "gpt-image-2.6-flare"
     GROK = "grok-imagine-image"
 
 
@@ -91,6 +104,7 @@ class GeminiModel(str, Enum):
     GEMINI_3_FLASH_PREVIEW = "gemini-3-flash-preview"
     # Stable
     GEMINI_3_5_FLASH = "gemini-3.5-flash"
+    GEMINI_3_5_FLASH_LITE = "gemini-3.5-flash-lite"
     GEMINI_3_1_FLASH_LITE = "gemini-3.1-flash-lite"
     GEMINI_2_5_PRO = "gemini-2.5-pro"
     GEMINI_2_5_FLASH = "gemini-2.5-flash"

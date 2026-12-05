@@ -1,8 +1,10 @@
 from api.models.agenda_chunk import AgendaChunk
 from api.models.anchor import Anchor
+from api.models.api_client_token import ApiClientToken, ApiClientTokenAudit
 from api.models.art import Art
 from api.models.article import Article
 from api.models.category import Category, Committee
+from api.models.comic import ComicRun, ComicRunPanel, ComicSeries
 from api.models.fact_check_removal import FactCheckRemoval
 from api.models.meeting_minute_chunk import MeetingMinuteChunk
 from api.models.pipeline_debug_log import PipelineDebugLog, PipelineDebugLogArchive
@@ -17,10 +19,15 @@ from api.models.video_queue import VideoQueue
 __all__ = [
     "AgendaChunk",
     "Anchor",
+    "ApiClientToken",
+    "ApiClientTokenAudit",
     "Art",
     "Article",
     "ArticleType",
     "Category",
+    "ComicRun",
+    "ComicRunPanel",
+    "ComicSeries",
     "Committee",
     "FactCheckRemoval",
     "Journalist",

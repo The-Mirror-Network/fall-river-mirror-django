@@ -7,6 +7,12 @@
   "Web": {
     "django-mirror.ferret-boa.ts.net:443": {
       "Handlers": {
+        "/mcp": {
+          "Proxy": "http://django-ninja-api:8000/mcp"
+        },
+        "/mcp/": {
+          "Proxy": "http://django-ninja-api:8000/mcp/"
+        },
         "/api/": {
           "Proxy": "http://django-ninja-api:8000/api/"
         },
