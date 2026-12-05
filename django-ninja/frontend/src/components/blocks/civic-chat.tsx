@@ -64,7 +64,7 @@ export function CivicChat() {
   const [gate, setGate] = useState<GateState>("loading");
   const [gateError, setGateError] = useState("");
   const [emailInvalid, setEmailInvalid] = useState(false);
-  const [sources, setSources] = useState<ChatSource[]>(CHAT_SOURCES.map((item) => item.id));
+  const [sources, setSources] = useState<ChatSource[]>(["articles"]);
 
   const current = activeChat(store);
   const messages = current.messages;

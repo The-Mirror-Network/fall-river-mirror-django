@@ -275,7 +275,7 @@ export async function unlockChat(email: string): Promise<ChatGate> {
 export async function askCivicChat(
   q: string,
   history: ChatMessage[] = [],
-  sources: readonly ChatSource[] = CHAT_SOURCES.map((item) => item.id)
+  sources: readonly ChatSource[] = ["articles"]
 ): Promise<ChatResponse> {
   const query = q.trim();
   if (!query) {
