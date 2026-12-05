@@ -326,7 +326,7 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
             "Keep it under 400 words. "
         )
         + (
-            "The user wants links to the records from the prior turn. "
+            "The user wants the link to the records from the prior turn. "
             "Use each record's article_url as [article_title](article_url), "
             "document_url as a Markdown link on the meeting_label when set, "
             "and when watch_url is set, the meeting_label or timestamp as a Markdown "

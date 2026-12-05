@@ -494,12 +494,18 @@ def chat(request, payload: ChatIn):
         if referential_followup(question) and (plan.search_text or "").strip()
         else question
     )
-    embed_text = (
-        chat_subject(subject_question, plan.search_text)
-        or (plan.search_text or "").strip()
-        or question.strip()
-    )
-    keyword_text = embed_text or question
+    # Date-only asks ("what happened this week?") have no subject — browse the
+    # window without embedding residual words like "week".
+    if not (plan.search_text or "").strip() and (plan.date_from or plan.date_to):
+        embed_text = ""
+        keyword_text = ""
+    else:
+        embed_text = (
+            chat_subject(subject_question, plan.search_text)
+            or (plan.search_text or "").strip()
+            or question.strip()
+        )
+        keyword_text = embed_text or question
     if embed_text:
         try:
             vector = embed_query(embed_text)
