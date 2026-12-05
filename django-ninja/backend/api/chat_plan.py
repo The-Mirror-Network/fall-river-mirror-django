@@ -15,6 +15,7 @@ the whole archive for the topic.
 
 from __future__ import annotations
 
+import calendar
 import random
 import re
 from dataclasses import dataclass
@@ -83,6 +84,7 @@ _THIN_TOPIC_WORDS = frozenset(
         "of",
         "records",
         "that",
+        "how",
         "the",
         "them",
         "these",
@@ -90,8 +92,35 @@ _THIN_TOPIC_WORDS = frozenset(
         "those",
         "time",
         "was",
+        "what",
         "window",
     }
+)
+_YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
+_MONTH_WORD_RE = re.compile(
+    r"\b("
+    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|"
+    r"jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
+    r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+    r")\b",
+    re.IGNORECASE,
+)
+_MONTH_NUMBERS = (
+    (1, re.compile(r"\bjan(?:uary)?\b", re.I)),
+    (2, re.compile(r"\bfeb(?:ruary)?\b", re.I)),
+    (3, re.compile(r"\bmar(?:ch)?\b", re.I)),
+    (4, re.compile(r"\bapr(?:il)?\b", re.I)),
+    (6, re.compile(r"\bjun(?:e)?\b", re.I)),
+    (7, re.compile(r"\bjul(?:y)?\b", re.I)),
+    (8, re.compile(r"\baug(?:ust)?\b", re.I)),
+    (9, re.compile(r"\bsep(?:t(?:ember)?)?\b", re.I)),
+    (10, re.compile(r"\boct(?:ober)?\b", re.I)),
+    (11, re.compile(r"\bnov(?:ember)?\b", re.I)),
+    (12, re.compile(r"\bdec(?:ember)?\b", re.I)),
+)
+_MAY_RE = re.compile(
+    r"\b(?:in|during)\s+may\b|\bmay\s+of\b|\bmay\s+(?:19|20)\d{2}\b",
+    re.IGNORECASE,
 )
 _RANGE_FILLER_RE = re.compile(
     r"\b("
@@ -104,6 +133,15 @@ _RANGE_FILLER_RE = re.compile(
 )
 _TODAY_RANGE_RE = re.compile(
     r"\b(until|through|thru|up to|from)\b.{0,48}\btoday\b",
+    re.IGNORECASE,
+)
+_LINK_FOLLOWUP_RE = re.compile(
+    r"^(?:please\s+)?(?:(?:can|could|will)\s+you\s+)?"
+    r"(?:give\s+me\s+|show\s+me\s+)?(?:a\s+|the\s+)?(?:link|source|url)\s*\??$",
+    re.IGNORECASE,
+)
+_LIST_FOLLOWUP_RE = re.compile(
+    r"^(?:(?:yea|yeah|yes|ok|okay|please)\s+)?list\s+(?:them|those|it|the votes)\s*\??$",
     re.IGNORECASE,
 )
 _BANTER_GREETING_RE = re.compile(
@@ -263,7 +301,9 @@ def _topic_from_question(question: str) -> str:
     text = _FILLER_RE.sub(" ", text)
     text = _COUNT_FILLER_RE.sub(" ", text)
     text = _ALL_TIME_FILLER_RE.sub(" ", text)
-    text = re.sub(r"[?.,!:;]+", " ", text)
+    text = _YEAR_RE.sub(" ", text)
+    text = _MONTH_WORD_RE.sub(" ", text)
+    text = re.sub(r"[?.,!:;']+", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     ranged = _RANGE_FILLER_RE.sub(" ", text)
     ranged = re.sub(r"\s+", " ", ranged).strip()
@@ -275,17 +315,57 @@ def _topic_from_question(question: str) -> str:
     return text
 
 
+def _turn_parts(turn) -> tuple[str, str]:
+    if isinstance(turn, dict):
+        return str(turn.get("role") or ""), str(turn.get("text") or "")
+    return str(getattr(turn, "role", "") or ""), str(getattr(turn, "text", "") or "")
+
+
+def _month_in(text: str) -> int | None:
+    for number, pattern in _MONTH_NUMBERS:
+        if pattern.search(text or ""):
+            return number
+    if _MAY_RE.search(text or ""):
+        return 5
+    return None
+
+
+def _history_year(history) -> int | None:
+    if not history:
+        return None
+    for turn in reversed(list(history)):
+        role, text = _turn_parts(turn)
+        if role != "user":
+            continue
+        years = [int(year) for year in _YEAR_RE.findall(text)]
+        if years:
+            return years[-1]
+    return None
+
+
+def _calendar_span(question: str, history) -> tuple[date, date] | None:
+    """A named month and/or year, with a bare month keeping the prior year."""
+    month = _month_in(question)
+    years = [int(year) for year in _YEAR_RE.findall(question or "")]
+    year = years[-1] if years else None
+    if month is None and year is None:
+        return None
+    if year is None:
+        year = _history_year(history)
+    if year is None:
+        return None
+    if month is None:
+        return date(year, 1, 1), date(year, 12, 31)
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, 1), date(year, month, last_day)
+
+
 def _history_topic(history) -> str:
     """Most recent user turn that still has a subject after filler stripping."""
     if not history:
         return ""
     for turn in reversed(list(history)):
-        if isinstance(turn, dict):
-            role = str(turn.get("role") or "")
-            text = str(turn.get("text") or "")
-        else:
-            role = str(getattr(turn, "role", "") or "")
-            text = str(getattr(turn, "text", "") or "")
+        role, text = _turn_parts(turn)
         if role != "user" or not text.strip():
             continue
         topic = _topic_from_question(text)
@@ -377,9 +457,21 @@ def plan_question(question: str, today: date | None = None, history=None) -> Que
     text = (question or "").strip()
     if not text:
         return QueryPlan(date_from=None, date_to=None, topic="", search_text="")
+    if _LINK_FOLLOWUP_RE.match(text) or _LIST_FOLLOWUP_RE.match(text):
+        topic = _history_topic(history)
+        return QueryPlan(date_from=None, date_to=None, topic=topic, search_text=topic)
     ruled = _rules_plan(text, day, history)
     if ruled is not None:
         return _finalize(ruled, text, history)
+    span = _calendar_span(text, history)
+    if span is not None:
+        topic = _topic_from_question(text) or _history_topic(history)
+        return QueryPlan(
+            date_from=span[0],
+            date_to=span[1],
+            topic=topic,
+            search_text=topic,
+        )
     return _finalize(
         QueryPlan(date_from=None, date_to=None, topic="", search_text=text),
         text,

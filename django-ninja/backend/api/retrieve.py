@@ -21,8 +21,10 @@ import re
 from django.db.models import QuerySet, Q
 from pgvector.django import CosineDistance
 
+from api.chat_plan import local_today
 from api.meeting_dates import (
     filter_by_meeting_date,
+    meeting_date_annotation,
     parse_stored_meeting_date,
     prose_calendar_days,
 )
@@ -62,6 +64,7 @@ class RetrieveHit:
     meeting_date: str
     committee: str
     row_id: int
+    page_number: int | None = None
     youtube_id: str = ""
     timestamp: str = ""
     timestamp_seconds: int | None = None
@@ -142,6 +145,114 @@ def _transcript_citation(chunk: TranscriptChunk) -> str:
     stamp = _clock_label(chunk.start_seconds)
     parts = [part for part in (title or youtube_id, stamp) if part]
     return " · ".join(parts) or f"transcript chunk {chunk.pk}"
+
+
+def document_preview_url(source: str, row_id: int, page_number: int | None) -> str:
+    """In-site preview for a minutes or agenda chunk. Empty for other sources."""
+    if source == SOURCE_MINUTES:
+        kind = "minutes"
+    elif source == SOURCE_AGENDAS:
+        kind = "agenda"
+    else:
+        return ""
+    page = page_number or 1
+    return f"/documents/preview/?kind={kind}&id={row_id}&page={page}"
+
+
+def hit_day(raw: str) -> date:
+    """Calendar day for MM-DD-YYYY transcript dates and YYYY-MM-DD file dates."""
+    text = (raw or "").strip()
+    iso = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text)
+    if iso:
+        try:
+            return date(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
+        except ValueError:
+            return date.min
+    return parse_stored_meeting_date(text) or date.min
+
+
+_VOTE_WORD_RE = re.compile(r"\bvot\w*\b", re.IGNORECASE)
+_RECENT_LIST_RE = re.compile(r"\b(recent|latest|newest|list|numbered)\b", re.IGNORECASE)
+
+
+def wants_recent_votes(text: str) -> bool:
+    """True when the reader wants a recency-ordered set of votes, not a topic search."""
+    q = text or ""
+    return bool(_VOTE_WORD_RE.search(q) and _RECENT_LIST_RE.search(q))
+
+
+def _recent_vote_hits(
+    wanted: set[str],
+    *,
+    limit: int,
+    date_from: date | None,
+    date_to: date | None,
+) -> list[RetrieveHit]:
+    """Newest vote rows across the selected sources, capped at ``limit``."""
+    hits: list[RetrieveHit] = []
+    today = local_today()
+    if SOURCE_ANCHORS in wanted:
+        qs = Anchor.objects.select_related("transcript", "transcript__category").filter(
+            has_official_vote=True
+        )
+        qs = filter_by_meeting_date(qs, "transcript__meeting_date", date_from, date_to)
+        if date_from is None and date_to is None:
+            qs = qs.annotate(
+                _meeting_day=meeting_date_annotation("transcript__meeting_date")
+            )
+        qs = qs.filter(_meeting_day__isnull=False, _meeting_day__lte=today).order_by(
+            "-_meeting_day", "-id"
+        )
+        for row in qs[:limit]:
+            meeting = ""
+            youtube_id = ""
+            if row.transcript_id and row.transcript:
+                meeting = (row.transcript.meeting_date or "").strip()
+                youtube_id = row.transcript.youtube_id or ""
+            hits.append(
+                RetrieveHit(
+                    source=SOURCE_ANCHORS,
+                    text=row.text_to_embed or row.anchor_text,
+                    citation=_anchor_citation(row),
+                    score=1.0,
+                    meeting_date=meeting,
+                    committee=_committee_name(row),
+                    row_id=row.pk,
+                    youtube_id=youtube_id,
+                    timestamp=_clock_label(row.timestamp_seconds, row.timestamp_string),
+                    timestamp_seconds=_int_seconds(row.timestamp_seconds),
+                )
+            )
+    for source, model in (
+        (SOURCE_MINUTES, MeetingMinuteChunk),
+        (SOURCE_AGENDAS, AgendaChunk),
+    ):
+        if source not in wanted:
+            continue
+        qs = model.objects.select_related("committee").filter(text__icontains="voted")
+        qs = filter_by_meeting_date(qs, "meeting_date", date_from, date_to)
+        rows = [
+            row
+            for row in qs.order_by("-meeting_date", "-id")[: limit * 8]
+            if date.min < hit_day(row.meeting_date) <= today
+        ][:limit]
+        kind = "minutes" if source == SOURCE_MINUTES else "agenda"
+        for row in rows:
+            hits.append(
+                RetrieveHit(
+                    source=source,
+                    text=row.text,
+                    citation=_pdf_citation(row, kind),
+                    score=1.0,
+                    meeting_date=row.meeting_date,
+                    committee=_committee_name(row),
+                    row_id=row.pk,
+                    page_number=row.page_number,
+                )
+            )
+    hits = [hit for hit in hits if date.min < hit_day(hit.meeting_date) <= today]
+    hits.sort(key=lambda hit: hit_day(hit.meeting_date), reverse=True)
+    return hits[:limit]
 
 
 def _pdf_citation(chunk, kind: str) -> str:
@@ -800,6 +911,7 @@ def _keyword_retrieve(
                     meeting_date=row.meeting_date,
                     committee=_committee_name(row),
                     row_id=row.pk,
+                    page_number=row.page_number,
                 )
             )
 
@@ -818,6 +930,7 @@ def _keyword_retrieve(
                     meeting_date=row.meeting_date,
                     committee=_committee_name(row),
                     row_id=row.pk,
+                    page_number=row.page_number,
                 )
             )
 
@@ -905,6 +1018,15 @@ def retrieve(
     """
     wanted = set(sources or ALL_SOURCES)
     per_source = max(k, 1)
+    if wants_recent_votes(keyword_text or ""):
+        vote_hits = _recent_vote_hits(
+            wanted,
+            limit=min(max(k, 1), 50),
+            date_from=date_from,
+            date_to=date_to,
+        )
+        if vote_hits:
+            return attach_articles(vote_hits)
     hits: list[RetrieveHit] = []
 
     if SOURCE_ANCHORS in wanted:
@@ -1009,6 +1131,7 @@ def retrieve(
                     meeting_date=row.meeting_date,
                     committee=_committee_name(row),
                     row_id=row.pk,
+                    page_number=row.page_number,
                 )
             )
 
@@ -1027,6 +1150,7 @@ def retrieve(
                     meeting_date=row.meeting_date,
                     committee=_committee_name(row),
                     row_id=row.pk,
+                    page_number=row.page_number,
                 )
             )
 

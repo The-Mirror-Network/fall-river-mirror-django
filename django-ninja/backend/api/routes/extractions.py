@@ -28,7 +28,7 @@ def extract_anchors(
     """Run a selected agent extractor over a stored transcript."""
     pipeline = deps.pipeline_service
     if not pipeline:
-        raise HttpError(status.HTTP_503_SERVICE_UNAVAILABLE, "Pipeline service not available")
+        raise HttpError(503, "Pipeline service not available")
 
     try:
         resolved_model = resolve_gemini_text_model(
