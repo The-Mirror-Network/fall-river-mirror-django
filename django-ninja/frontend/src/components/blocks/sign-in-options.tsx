@@ -137,6 +137,7 @@ export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [errorMsg, setErrorMsg] = useState("");
   const [staffOpen, setStaffOpen] = useState(false);
+  const [justSignedIn, setJustSignedIn] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -196,11 +197,13 @@ export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
 
     try {
       await verifyEmailCode(email, code);
-      window.location.assign(next || "/");
+      setMe(await fetchAuthMe());
+      setJustSignedIn(true);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Invalid or expired code."
       );
+    } finally {
       setBusy(false);
     }
   }
@@ -221,19 +224,35 @@ export function SignInOptions({ error = "", next = "" }: SignInOptionsProps) {
   );
 
   if (me?.authenticated) {
+    const who = me.display_name || me.email || accountLabel(me);
+    const continueHref =
+      next.startsWith("/") && !next.startsWith("//") ? next : "/";
     return (
       <div className="mt-8">
-        <p className="nyt-dek text-lg">
-          Signed in as {me.display_name || me.email || accountLabel(me)}.
+        <p className="nyt-dek text-lg" role="status">
+          {justSignedIn
+            ? `That code worked. You're signed in as ${who}.`
+            : `Signed in as ${who}.`}
         </p>
-        <button
-          type="button"
-          className="hard-shadow mt-6 inline-flex h-12 items-center justify-center px-5 font-sans text-sm font-semibold uppercase tracking-[0.14em]"
-          disabled={busy}
-          onClick={onSignOut}
-        >
-          Sign out
-        </button>
+        <p className="mt-3 font-serif text-base text-muted-foreground">
+          Stay on this page, or go back to reading when you want.
+        </p>
+        <div className="mt-6 flex flex-col items-start gap-3">
+          <a
+            href={continueHref}
+            className="hard-shadow inline-flex h-12 items-center justify-center px-5 font-sans text-sm font-semibold uppercase tracking-[0.14em]"
+          >
+            {continueHref === "/" ? "Back to the paper" : "Continue"}
+          </a>
+          <button
+            type="button"
+            className="font-serif text-sm text-muted-foreground underline hover:text-foreground"
+            disabled={busy}
+            onClick={onSignOut}
+          >
+            Sign out
+          </button>
+        </div>
         {staffLogin}
       </div>
     );

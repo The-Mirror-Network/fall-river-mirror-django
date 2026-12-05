@@ -58,6 +58,16 @@ class Extractor(str, Enum):
     GEMMA_NYE = "Gemma Nye"
 
 
+class ComicCreator(str, Enum):
+    """Comic creator personas. Values are the series display name.
+
+    New series get a member here and a line in
+    ``app.agent_kit.agents.comic_creators.COMIC_CREATOR_CLASSES``.
+    """
+
+    RATS_AND_CHICKENS = "Rats and Chickens"
+
+
 class ImageModel(str, Enum):
     GPT_IMAGE_1 = "gpt-image-1"
     GROK = "grok-imagine-image"

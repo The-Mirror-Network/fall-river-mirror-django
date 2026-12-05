@@ -6,6 +6,7 @@ from app.django_environment import (
     resolve_django_environment,
     warn_invalid_django_environment,
 )
+from config.email_config import email_settings_from_env
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -209,14 +210,26 @@ if _trusted_proxy_count:
     except ValueError:
         pass
 
-# Email backend (console in dev, locmem in tests, configurable for prod)
-EMAIL_BACKEND = os.environ.get(
-    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
-)
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@fallrivermirror.com")
+# Email. SMTP when EMAIL_HOST, EMAIL_HOST_USER, and EMAIL_HOST_PASSWORD are set.
+# Otherwise one-time codes print in the API log. Tests force the locmem backend.
+_email = email_settings_from_env(os.environ)
+EMAIL_BACKEND = _email["EMAIL_BACKEND"]
+EMAIL_HOST = _email["EMAIL_HOST"]
+EMAIL_PORT = _email["EMAIL_PORT"]
+EMAIL_HOST_USER = _email["EMAIL_HOST_USER"]
+EMAIL_HOST_PASSWORD = _email["EMAIL_HOST_PASSWORD"]
+EMAIL_USE_TLS = _email["EMAIL_USE_TLS"]
+EMAIL_USE_SSL = _email["EMAIL_USE_SSL"]
+DEFAULT_FROM_EMAIL = _email["DEFAULT_FROM_EMAIL"]
+SERVER_EMAIL = _email["SERVER_EMAIL"]
 
 # Image cache TTL (seconds) for VERSIONED image URLs (?v= param).
 # Default: 1 year (31536000) for cache-busting versioned URLs.
 # Unversioned URLs always get short cache (300s) regardless of this setting.
 # Set to 0 in dev to disable long-lived caching for testing.
 IMAGE_CACHE_MAX_AGE = int(os.environ.get("IMAGE_CACHE_MAX_AGE", str(365 * 24 * 60 * 60)))
+
+# Comics HITL (optional; unset key means only staff session can call comic write APIs)
+COMICS_SERVICE_KEY = os.environ.get("COMICS_SERVICE_KEY", "")
+COMIC_PREVIEW_TOKEN_TTL_HOURS = int(os.environ.get("COMIC_PREVIEW_TOKEN_TTL_HOURS", "72"))
+COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-1")

@@ -1,4 +1,4 @@
-"""Walt Medeiros writes the weekly strip Rats and Chickens."""
+"""Walt Medeiros draws Rats and Chickens; script steps delegate to the creator."""
 
 from unittest.mock import patch
 
@@ -10,6 +10,9 @@ from app.agent_kit.agents.artists.walt_medeiros import (
     RatsAndChickensStrip,
     StorylinePlan,
     WaltMedeiros,
+)
+from app.agent_kit.agents.comic_creators.rats_and_chickens_creator import (
+    RatsAndChickensCreator,
 )
 from app.data.enum_classes import Artist
 
@@ -51,7 +54,7 @@ def test_extract_storyline_parses_json():
         '"narrative": "The rats claimed the gravel pad. The chickens demanded a vote.", '
         '"tone": "goofy"}'
     )
-    with patch.object(WaltMedeiros, "_llm_raw", return_value=payload):
+    with patch.object(RatsAndChickensCreator, "_llm_raw", return_value=payload):
         plan = WaltMedeiros().extract_storyline(["[08-19-2026] Parking ban"])
     assert plan.chosen == "Parking"
     assert "gravel pad" in plan.narrative
@@ -70,7 +73,7 @@ def test_build_strip_from_anchors_runs_extract_then_write():
         "]}"
     )
     with patch.object(
-        WaltMedeiros, "_llm_raw", side_effect=[extract_payload, write_payload]
+        RatsAndChickensCreator, "_llm_raw", side_effect=[extract_payload, write_payload]
     ):
         draft = WaltMedeiros().build_strip_from_anchors(["anchor one"])
     assert draft.strip.title == "Fence Line"
@@ -87,7 +90,7 @@ def test_write_strip_parses_panel_json():
         "]}"
     )
     with patch(
-        "app.agent_kit.agents.artists.walt_medeiros.LLMTextQuery"
+        "app.agent_kit.agents.comic_creators.base_comic_creator.LLMTextQuery"
     ) as mock_llm:
         mock_llm.return_value.get_raw_response.return_value = payload
         strip = WaltMedeiros().write_strip(["Neighbors fought a tax hike."])
@@ -113,7 +116,7 @@ def test_write_strip_from_plan_uses_storyline():
         narrative="Who owns the sunny side of the yard?",
         tone="mixed",
     )
-    with patch.object(WaltMedeiros, "_llm_raw", return_value=payload):
+    with patch.object(RatsAndChickensCreator, "_llm_raw", return_value=payload):
         strip = WaltMedeiros().write_strip_from_plan(plan)
     assert strip.title == "Clothesline Charter"
     assert len(strip.panels) == 2

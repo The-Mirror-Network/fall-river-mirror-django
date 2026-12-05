@@ -16,6 +16,9 @@ from api.models import (
     Article,
     ArticleType,
     Category,
+    ComicRun,
+    ComicRunPanel,
+    ComicSeries,
     FactCheckRemoval,
     Journalist,
     MeetingMinuteChunk,
@@ -637,3 +640,152 @@ class PipelineDebugLogArchiveAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return request.user.is_staff
+
+
+@admin.register(ComicSeries)
+class ComicSeriesAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "slug",
+        "name",
+        "creator_name",
+        "artist_name",
+        "panel_count",
+        "is_active",
+        "created_at",
+    )
+    search_fields = ("slug", "name", "creator_name", "artist_name")
+    list_filter = ("is_active",)
+    ordering = ("name",)
+
+
+class ComicRunPanelInline(admin.TabularInline):
+    model = ComicRunPanel
+    extra = 0
+    fields = ("panel_index", "revision", "art", "is_selected", "preview_thumb", "created_at")
+    readonly_fields = ("preview_thumb", "created_at")
+    ordering = ("panel_index", "-revision")
+
+    @admin.display(description="preview")
+    def preview_thumb(self, obj: ComicRunPanel) -> str:
+        if not obj.art_id:
+            return "—"
+        # Link to Art admin (public /api/image 404s for unpublished run art).
+        url = reverse("admin:api_art_change", args=[obj.art_id])
+        return format_html('<a href="{}">art #{}</a>', url, obj.art_id)
+
+
+@admin.register(ComicRun)
+class ComicRunAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "series",
+        "status",
+        "script_title",
+        "revision",
+        "created_at",
+        "approved_at",
+        "published_at",
+    )
+    list_filter = ("status", "series", "created_at")
+    search_fields = ("script", "error", "series__slug", "series__name")
+    ordering = ("-created_at",)
+    readonly_fields = (
+        "script",
+        "storyline",
+        "feedback_log",
+        "preview_token_hash",
+        "error",
+        "source_meta",
+        "created_at",
+        "updated_at",
+        "approved_at",
+        "published_at",
+    )
+    inlines = (ComicRunPanelInline,)
+    actions = (
+        "approve_selected",
+        "reject_selected",
+        "request_changes_selected",
+        "publish_selected",
+        "approve_and_publish_selected",
+    )
+    change_form_template = None  # actions cover approve/publish; buttons via actions
+
+    @admin.display(description="title")
+    def script_title(self, obj: ComicRun) -> str:
+        return obj.title or "—"
+
+    def _run_action(self, request, queryset, action_name: str, fn):
+        from api.comics import ComicPublishError
+
+        ok = 0
+        for run in queryset:
+            try:
+                fn(run)
+                ok += 1
+            except ComicPublishError as exc:
+                self.message_user(
+                    request,
+                    f"Run {run.pk}: {exc}",
+                    level="error",
+                )
+        if ok:
+            self.message_user(request, f"{action_name} succeeded for {ok} run(s).")
+
+    @admin.action(description="Approve selected (in_review → approved)")
+    def approve_selected(self, request, queryset):
+        from api.comics import approve_run
+
+        self._run_action(
+            request,
+            queryset,
+            "Approve",
+            lambda run: approve_run(run.pk, user=request.user),
+        )
+
+    @admin.action(description="Reject selected")
+    def reject_selected(self, request, queryset):
+        from api.comics import reject_run
+
+        self._run_action(
+            request,
+            queryset,
+            "Reject",
+            lambda run: reject_run(run.pk, reason="Rejected in admin", user=request.user),
+        )
+
+    @admin.action(description="Request changes (back to draft)")
+    def request_changes_selected(self, request, queryset):
+        from api.comics import request_changes_run
+
+        self._run_action(
+            request,
+            queryset,
+            "Request changes",
+            lambda run: request_changes_run(
+                run.pk, feedback="Please revise (admin)", user=request.user
+            ),
+        )
+
+    @admin.action(description="Publish selected (approved → published)")
+    def publish_selected(self, request, queryset):
+        from api.comics import publish_run
+
+        self._run_action(
+            request,
+            queryset,
+            "Publish",
+            lambda run: publish_run(run.pk),
+        )
+
+    @admin.action(description="Approve and publish selected")
+    def approve_and_publish_selected(self, request, queryset):
+        from api.comics import approve_and_publish
+
+        self._run_action(
+            request,
+            queryset,
+            "Approve and publish",
+            lambda run: approve_and_publish(run.pk, user=request.user),
+        )
