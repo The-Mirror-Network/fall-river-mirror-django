@@ -47,7 +47,7 @@ class BaseComicCreator(BaseCreator):
 
     PROVIDER: ClassVar[TextLLMProvider] = TextLLMProvider.XAI
     MODEL: ClassVar[Optional[ModelEnum]] = None
-    IMAGE_MODEL: ClassVar[ImageModel] = ImageModel.GPT_IMAGE_1
+    IMAGE_MODEL: ClassVar[ImageModel] = ImageModel.GPT_IMAGE_2_6_FLARE
 
     SYSTEM_INSTRUCTION_SUBDIR: ClassVar[str] = "system_instructions"
     SYSTEM_INSTRUCTION_FILENAME_SUFFIX: ClassVar[str] = "_system_instructions.md"

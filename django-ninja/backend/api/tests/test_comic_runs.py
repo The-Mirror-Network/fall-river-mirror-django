@@ -62,7 +62,7 @@ def _fake_draw(strip, index, *, image_model=None):
         "artist": "Walt Medeiros",
         "medium": "watercolor",
         "aesthetic": "sunday_strip",
-        "model": image_model or "gpt-image-1",
+        "model": image_model or "gpt-image-2.6-flare",
     }
 
 
@@ -109,7 +109,7 @@ class ComicRunLifecycleTests(TestCase):
         self.assertEqual(run.status, ComicRun.Status.IN_REVIEW)
         self.assertEqual(run.panels.filter(is_selected=True).count(), 4)
         art = run.panels.filter(is_selected=True).first().art
-        self.assertEqual(art.model, "gpt-image-1")
+        self.assertEqual(art.model, "gpt-image-2.6-flare")
         self.assertIsNone(art.article_id)
 
     @patch(
@@ -209,7 +209,7 @@ class ComicRunLifecycleTests(TestCase):
     def test_partial_draw_failure_stays_draft(self, _d, mock_draw):
         def fail_on_third(strip, index, *, image_model=None):
             if index == 2:
-                return {"image_url": None, "error": "boom", "model": "gpt-image-1"}
+                return {"image_url": None, "error": "boom", "model": "gpt-image-2.6-flare"}
             return _fake_draw(strip, index, image_model=image_model)
 
         mock_draw.side_effect = fail_on_third

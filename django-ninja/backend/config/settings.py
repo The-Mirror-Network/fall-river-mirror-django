@@ -232,4 +232,4 @@ IMAGE_CACHE_MAX_AGE = int(os.environ.get("IMAGE_CACHE_MAX_AGE", str(365 * 24 * 6
 # Comics HITL (optional; unset key means only staff session can call comic write APIs)
 COMICS_SERVICE_KEY = os.environ.get("COMICS_SERVICE_KEY", "")
 COMIC_PREVIEW_TOKEN_TTL_HOURS = int(os.environ.get("COMIC_PREVIEW_TOKEN_TTL_HOURS", "72"))
-COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-1")
+COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-2.6-flare")

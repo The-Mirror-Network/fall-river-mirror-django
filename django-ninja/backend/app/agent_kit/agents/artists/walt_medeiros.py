@@ -120,7 +120,7 @@ class WaltMedeiros(BaseArtist):
         scene: str,
         panel_number: int,
         panel_total: int,
-        model: str = "gpt-image-1",
+        model: str = "gpt-image-2.6-flare",
     ) -> Dict[str, Any]:
         """Draw one pane from the strip."""
         personality = self.get_personality()
@@ -177,7 +177,7 @@ class WaltMedeiros(BaseArtist):
         self,
         title: str,
         bullet_points: str = "",
-        model: str = "gpt-image-1",
+        model: str = "gpt-image-2.6-flare",
         snippet_provider: Optional[TextLLMProvider] = None,
         snippet_model: Optional[Enum] = None,
     ) -> Dict[str, Any]:
