@@ -5,6 +5,8 @@ import {
   activeChat,
   addUsage,
   askCivicChat,
+  CHAT_CONTEXT_WINDOW,
+  CHAT_SOURCES,
   chatGateStatus,
   CHAT_EMAIL_REQUIRED,
   emptyChat,
@@ -14,6 +16,7 @@ import {
   unlockChat,
   usageFromResponse,
   type ChatMessage,
+  type ChatSource,
   type ChatStore,
 } from "@/lib/chat";
 import { articleSlugFromHref, ChatAnswer } from "@/lib/chat-answer";
@@ -57,15 +60,17 @@ export function CivicChat() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [articleSlug, setArticleSlug] = useState<string | null>(null);
+  const [articleQuery, setArticleQuery] = useState("");
   const [gate, setGate] = useState<GateState>("loading");
   const [gateError, setGateError] = useState("");
   const [emailInvalid, setEmailInvalid] = useState(false);
+  const [sources, setSources] = useState<ChatSource[]>(CHAT_SOURCES.map((item) => item.id));
 
   const current = activeChat(store);
   const messages = current.messages;
   const usage = current.usage;
   const used = usage?.prompt || 0;
-  const windowSize = usage?.window || 256_000;
+  const windowSize = CHAT_CONTEXT_WINDOW;
   const percent = windowSize > 0 ? Math.min(100, Math.round((used / windowSize) * 100)) : 0;
 
   useEffect(() => {
@@ -99,7 +104,7 @@ export function CivicChat() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = question.trim();
-    if (!value || pending) {
+    if (!value || pending || sources.length === 0) {
       return;
     }
     setPending(true);
@@ -108,7 +113,7 @@ export function CivicChat() {
     setStore((currentStore) => updateActive(currentStore, [...history, { role: "user", text: value }]));
     setQuestion("");
     try {
-      const result = await askCivicChat(value, history);
+      const result = await askCivicChat(value, history, sources);
       if (result.error === CHAT_EMAIL_REQUIRED || result.error?.includes("Email required")) {
         setGate("locked");
         setGateError(result.error || CHAT_EMAIL_REQUIRED);
@@ -180,6 +185,7 @@ export function CivicChat() {
     const slug = articleSlugFromHref(link.getAttribute("href") || "");
     if (!slug) return;
     event.preventDefault();
+    setArticleQuery(link.closest("[data-chat-question]")?.getAttribute("data-chat-question") || "");
     setArticleSlug(slug);
   }
 
@@ -319,6 +325,46 @@ export function CivicChat() {
               aria-labelledby={meterId}
             />
           </div>
+
+          <fieldset className="mt-3" disabled={pending}>
+            <legend className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              Look in
+            </legend>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+              <label className="flex items-center gap-2 font-sans text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-foreground"
+                  checked={sources.length === CHAT_SOURCES.length}
+                  onChange={() => {
+                    setSources(
+                      sources.length === CHAT_SOURCES.length
+                        ? []
+                        : CHAT_SOURCES.map((item) => item.id)
+                    );
+                  }}
+                />
+                All sources
+              </label>
+              {CHAT_SOURCES.map((option) => (
+                <label key={option.id} className="flex items-center gap-2 font-sans text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-foreground"
+                    checked={sources.includes(option.id)}
+                    onChange={() => {
+                      setSources((current) =>
+                        current.includes(option.id)
+                          ? current.filter((id) => id !== option.id)
+                          : [...current, option.id]
+                      );
+                    }}
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </div>
 
         <div
@@ -417,7 +463,7 @@ export function CivicChat() {
           />
           <Button
             type="submit"
-            disabled={pending}
+            disabled={pending || sources.length === 0}
             className="h-12 min-w-20 rounded-none border-2 border-chrome px-4 font-sans text-sm font-semibold uppercase tracking-[0.14em] shadow-[2px_2px_0_0_var(--chrome)]"
           >
             Send
@@ -459,7 +505,11 @@ export function CivicChat() {
           </Button>
         </form>
       </dialog>
-      <ArticleReader slug={articleSlug} onClose={() => setArticleSlug(null)} />
+      <ArticleReader
+        slug={articleSlug}
+        query={articleQuery}
+        onClose={() => setArticleSlug(null)}
+      />
     </div>
   );
 }

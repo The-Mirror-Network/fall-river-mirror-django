@@ -15,8 +15,6 @@ export type AuthMe = {
 export const AUTH_PROVIDERS = [
   { id: "github" as const, label: "Continue with GitHub" },
   { id: "google" as const, label: "Continue with Google" },
-  { id: "apple" as const, label: "Continue with Apple" },
-  { id: "facebook" as const, label: "Continue with Facebook" },
 ];
 
 export async function fetchAuthProviders(): Promise<AuthProviders> {

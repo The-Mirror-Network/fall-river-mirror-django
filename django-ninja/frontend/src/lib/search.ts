@@ -6,6 +6,9 @@ export type SearchHit = {
   published_at: string;
   meeting_date: string;
   image_url?: string;
+  kind?: string;
+  page_number?: number | null;
+  row_id?: number | null;
 };
 
 export type SearchResponse = {
@@ -22,11 +25,13 @@ export const SEARCH_PAGE_SIZE = 15;
 export function searchHref(
   q: string,
   page: number,
-  categorySlugs: string[] = []
+  categorySlugs: string[] = [],
+  documents = false
 ): string {
   const params = new URLSearchParams({ q: q.trim() });
   if (page > 1) params.set("page", String(page));
   if (categorySlugs.length) params.set("categories", categorySlugs.join(","));
+  if (documents) params.set("docs", "1");
   return `/search/?${params.toString()}`;
 }
 
@@ -34,7 +39,8 @@ export async function searchArticles(
   q: string,
   limit = 20,
   page = 1,
-  categorySlugs: string[] = []
+  categorySlugs: string[] = [],
+  documents = false
 ): Promise<SearchResponse> {
   const query = q.trim();
   if (!query) {
@@ -47,6 +53,9 @@ export async function searchArticles(
   });
   if (categorySlugs.length) {
     params.set("categories", categorySlugs.join(","));
+  }
+  if (documents) {
+    params.set("docs", "1");
   }
   const res = await fetch(`/api/search?${params.toString()}`);
   const body = (await res.json()) as SearchResponse;

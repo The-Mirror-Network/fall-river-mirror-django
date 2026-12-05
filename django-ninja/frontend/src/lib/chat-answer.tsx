@@ -201,7 +201,7 @@ type LinkPiece = {
   type: "link";
   label: string;
   href: string;
-  kind: "video" | "article";
+  kind: "video" | "article" | "document";
 };
 export type AnswerPiece = TextPiece | LinkPiece;
 
@@ -278,9 +278,26 @@ function jumpHref(label: string, href: string): LinkPiece | null {
   return { type: "link", kind: "video", label: display, href: youtubeWatchUrl(videoId, start) };
 }
 
+function documentPath(href: string): string | null {
+  const raw = href.trim();
+  if (!raw) return null;
+  try {
+    const url = raw.startsWith("/") ? new URL(raw, "https://local.invalid") : new URL(raw);
+    if (!url.pathname.startsWith("/documents/preview")) return null;
+    return `${url.pathname}${url.search}`;
+  } catch {
+    return null;
+  }
+}
+
 function markdownLink(label: string, href: string, hits: ChatHit[]): AnswerPiece[] {
   const jump = jumpHref(label, href);
   if (jump) return [jump];
+  const doc = documentPath(href);
+  if (doc) {
+    const text = label.replace(/[[\]]/g, "").trim() || "Document";
+    return [{ type: "link", kind: "document", label: text, href: doc }];
+  }
   const path = articlePath(href);
   if (path) {
     const text = label.replace(/[[\]]/g, "").trim() || "Article";
@@ -590,7 +607,7 @@ export function ChatAnswer({
     .filter((article) => articleMatchesQuestion(article, question))
     .slice(0, 4);
   return (
-    <div className="mt-2">
+    <div className="mt-2" data-chat-question={question}>
       <p className="nyt-dek whitespace-pre-wrap text-base">
         {pieces.map((piece, index) =>
           piece.type === "text" ? (

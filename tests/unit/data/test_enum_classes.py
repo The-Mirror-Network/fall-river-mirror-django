@@ -5,6 +5,11 @@ import pytest
 from app.data.enum_classes import GeminiModel, TextModel, resolve_gemini_text_model
 
 
+def test_chat_writer_model_name_is_a_gemini_model() -> None:
+    """The dev chat model id has to be a GeminiModel value or chat crashes."""
+    assert GeminiModel("gemini-3.5-flash-lite") is GeminiModel.GEMINI_3_5_FLASH_LITE
+
+
 def test_resolve_gemini_text_model_accepts_gemini_enum() -> None:
     """Direct Gemini enum values pass through unchanged."""
     resolved = resolve_gemini_text_model(GeminiModel.GEMINI_2_5_FLASH)

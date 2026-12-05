@@ -17,7 +17,7 @@
           "Proxy": "http://django-ninja-api:8000/static/"
         },
         "/": {
-          "Path": "/srv/site"
+          "Proxy": "http://django-ninja-frontend-dev:4321"
         }
       }
     }

@@ -9,6 +9,8 @@ whitenoise>=6.8,<7
 typesense>=0.21,<1
 pgvector>=0.3,<1
 pypdf>=5.0,<7
+scrapling[fetchers]>=0.3,<1
+ocrmypdf>=16,<17
 # Pipeline HTTP runs in-process (same handlers as leftover FastAPI routers)
 fastapi[standard]>=0.113.0,<0.114.0
 asgiref>=3.8,<4
