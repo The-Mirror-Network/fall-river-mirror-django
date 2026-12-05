@@ -69,7 +69,10 @@ class ComicCreator(str, Enum):
 
 
 class ImageModel(str, Enum):
+    # Kept for historical Art.model rows and API clients that still send this
+    # value. OpenAI shut gpt-image-1 down on 2026-10-23; do not use as a default.
     GPT_IMAGE_1 = "gpt-image-1"
+    GPT_IMAGE_2_6_FLARE = "gpt-image-2.6-flare"
     GROK = "grok-imagine-image"
 
 
