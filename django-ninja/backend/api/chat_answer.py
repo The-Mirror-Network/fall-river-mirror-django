@@ -32,6 +32,7 @@ _ANCHOR_WORD = re.compile(r"\banchors?\b", re.IGNORECASE)
 _DENIAL_RE = re.compile(
     r"\b(?:"
     r"no references to|no coverage of|contain no references|contain no coverage|"
+    r"nothing in the .{0,48}records mentions|no record of|"
     r"nothing in the meeting records|records contain no|records have no|"
     r"do not (?:mention|address|cover|discuss)|does not (?:mention|address|cover|discuss)|"
     r"lack(?:s|ed)? (?:any )?(?:coverage|records|references)"
@@ -189,6 +190,20 @@ def _pretty_meeting_date(raw: str) -> str:
     return text
 
 
+def _window_has_meetings(plan: QueryPlan) -> bool:
+    from api.meeting_dates import filter_by_meeting_date
+    from api.models import Anchor
+
+    if plan.date_from is None and plan.date_to is None:
+        return False
+    return filter_by_meeting_date(
+        Anchor.objects.all(),
+        "transcript__meeting_date",
+        plan.date_from,
+        plan.date_to,
+    ).exists()
+
+
 def _window_label(plan: QueryPlan) -> str:
     if plan.date_from and plan.date_to:
         if plan.date_from == plan.date_to:
@@ -222,6 +237,12 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
     window = _window_label(plan)
     if not hits:
         if window:
+            if _window_has_meetings(plan):
+                return _written(
+                    _scrub(
+                        f"Nothing in the meeting records for {window} matched that question."
+                    )
+                )
             latest = _latest_meeting_label()
             extra = f" The most recent meeting on file is {latest}." if latest else ""
             return _written(_scrub(f"No Fall River meeting records for {window}.{extra}"))
@@ -282,8 +303,12 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
         "Do not repeat article headlines in the answer; related Mirror stories "
         "appear below the text automatically. "
         "Do not add a related-coverage roundup of other headlines. "
-        "Answer from the best-matching record(s) only; do not append extra "
-        "summaries or second headlines after your closing sentence. "
+        "When the records do not show the exact event asked about, say that "
+        "in one sentence, then say what those records do show about the same "
+        "person or subject. Example: there is no record of a visit, but the "
+        "records show he signed a holiday into law and a proclamation in his "
+        "name was read at a local ceremony. Do not stop after the denial when "
+        "Records is non-empty. "
         "Do not mention a hearing year unless a record's meeting_date is that year. "
         "A later record saying an agreement last dated to 2017 is not a 2017 meeting. "
         "Never say the records lack a specified time window. "
@@ -297,22 +322,23 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
             else
             "If asked how many or in total, count distinct meetings or complaint "
             "incidents in the JSON (and prior turns) and say it is from the Mirror's "
-            "records, not a complete census. "
+            "records, not a complete census. A request for links is not a count. "
             "Keep it under 400 words. "
         )
         + (
-            "The user wants the link to the record from the prior turn. "
-            "Answer with one sentence and one Markdown link to that record's "
-            "document_url, article_url, or watch_url. Do not discuss a different "
-            "subject that merely contains the word link. "
+            "The user wants the link to the records from the prior turn. "
+            "Use each record's article_url as [article_title](article_url), "
+            "document_url as a Markdown link on the meeting_label when set, "
+            "and when watch_url is set, the meeting_label or timestamp as a Markdown "
+            "link to that watch_url. Do not describe a different meeting or subject "
+            "that merely contains the word link. "
             if link_mode
             else ""
         )
         + "If the user is only greeting or asking what you are doing, do not "
         "summarize records. "
-        "When Records is a non-empty JSON array, summarize the rows that match "
-        "the question. Never claim the archive has no coverage or no references "
-        "when Records contains matching material. "
+        "When Records is a non-empty JSON array, use the rows. A denial of the "
+        "exact event still has to be followed by the related facts in those rows. "
         "Treat stylized spellings as the same name (SnoOwl, Sno Owl). "
         "Do not invent votes, names, or dates."
         + ("" if list_mode else "")
@@ -335,8 +361,12 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
         f"Records: {records}"
     )
     text, llm = _invoke_chat_writer(system, user)
-    if text and _DENIAL_RE.search(text) and hits_match_topic(
-        _writer_hits(hits), question, search_text=plan.search_text
+    if (
+        text
+        and _bare_denial(text)
+        and hits_match_topic(
+            chosen, question, search_text=plan.search_text
+        )
     ):
         logger.warning(
             "chat writer denied coverage despite matching hits; using extractive fallback"
@@ -345,6 +375,14 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
     if text:
         return _written(_scrub(text, hits), llm)
     return _written(_scrub(_WRITER_UNAVAILABLE))
+
+
+def _bare_denial(text: str) -> bool:
+    """A one-line 'nothing matched' with no follow-up about what the records show."""
+    if not _DENIAL_RE.search(text or ""):
+        return False
+    sentences = [part for part in re.split(r"(?<=[.!?])\s+", text.strip()) if part]
+    return len(sentences) < 2
 
 
 def _strip_plain_article_titles(text: str, hits: list[RetrieveHit]) -> str:
