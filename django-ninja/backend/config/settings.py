@@ -228,3 +228,8 @@ SERVER_EMAIL = _email["SERVER_EMAIL"]
 # Unversioned URLs always get short cache (300s) regardless of this setting.
 # Set to 0 in dev to disable long-lived caching for testing.
 IMAGE_CACHE_MAX_AGE = int(os.environ.get("IMAGE_CACHE_MAX_AGE", str(365 * 24 * 60 * 60)))
+
+# Comics HITL (optional; unset key means only staff session can call comic write APIs)
+COMICS_SERVICE_KEY = os.environ.get("COMICS_SERVICE_KEY", "")
+COMIC_PREVIEW_TOKEN_TTL_HOURS = int(os.environ.get("COMIC_PREVIEW_TOKEN_TTL_HOURS", "72"))
+COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-1")
