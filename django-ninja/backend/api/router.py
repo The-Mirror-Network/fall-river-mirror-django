@@ -685,11 +685,16 @@ def get_article(request, slug: str):
 def get_art_image(request, art_id: int):
     from django.conf import settings
     from django.utils.http import http_date
-    
+
+    from api.comics import art_is_unpublished_comic_preview
+
     art = Art.objects.filter(id=art_id).first()
     if art is None or not art.image_data:
         raise HttpError(404, "Image not found")
-    
+    # Unpublished comic-run preview art is only served via signed preview URLs.
+    if art_is_unpublished_comic_preview(art):
+        raise HttpError(404, "Image not found")
+
     response = HttpResponse(art.image_data, content_type="image/png")
     
     # Check if request has version parameter (cache-busting)

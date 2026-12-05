@@ -2,7 +2,12 @@
 
 import pytest
 
-from app.data.enum_classes import GeminiModel, TextModel, resolve_gemini_text_model
+from app.data.enum_classes import (
+    ComicCreator,
+    GeminiModel,
+    TextModel,
+    resolve_gemini_text_model,
+)
 
 
 def test_resolve_gemini_text_model_accepts_gemini_enum() -> None:
@@ -21,3 +26,7 @@ def test_resolve_gemini_text_model_rejects_non_gemini_model() -> None:
     """Extractor-specific helper rejects non-Gemini provider values."""
     with pytest.raises(ValueError):
         resolve_gemini_text_model(TextModel.CLAUDE_HAIKU_4_5)
+
+
+def test_comic_creator_enum() -> None:
+    assert ComicCreator.RATS_AND_CHICKENS.value == "Rats and Chickens"
