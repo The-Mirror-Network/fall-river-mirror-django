@@ -65,6 +65,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {
     "default": {
@@ -229,7 +230,19 @@ SERVER_EMAIL = _email["SERVER_EMAIL"]
 # Set to 0 in dev to disable long-lived caching for testing.
 IMAGE_CACHE_MAX_AGE = int(os.environ.get("IMAGE_CACHE_MAX_AGE", str(365 * 24 * 60 * 60)))
 
+# Public site origin (no trailing slash). Absolute comic preview URLs when set.
+DJANGO_PUBLIC_URL = (os.environ.get("DJANGO_PUBLIC_URL") or "").rstrip("/")
+
 # Comics HITL (optional; unset key means only staff session can call comic write APIs)
 COMICS_SERVICE_KEY = os.environ.get("COMICS_SERVICE_KEY", "")
 COMIC_PREVIEW_TOKEN_TTL_HOURS = int(os.environ.get("COMIC_PREVIEW_TOKEN_TTL_HOURS", "72"))
 COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-1")
+
+# MCP Streamable HTTP (/mcp). Comma-separated hosts; never use *.
+# Defaults cover Tailscale MagicDNS + localhost (host and host:* forms added in code).
+MCP_ALLOWED_HOSTS = os.environ.get(
+    "MCP_ALLOWED_HOSTS",
+    "django-mirror-dev.ferret-boa.ts.net,django-mirror.ferret-boa.ts.net,localhost,127.0.0.1",
+)
+# Optional browser Origins for MCP; empty means Origin check only when header present.
+MCP_ALLOWED_ORIGINS = os.environ.get("MCP_ALLOWED_ORIGINS", "")
