@@ -537,6 +537,26 @@ def _category_names_for_slugs(raw: str) -> list[str]:
     return names
 
 
+@api.post("/documents/sync", tags=["pipeline"])
+def sync_civic_documents(request):
+    """Download every agenda and minutes file that is not already saved.
+
+    Meant for the weekly timer. The download keeps running after this returns.
+    A second call while the first is still going does not start another copy.
+    """
+    from api.civic_sync import start_civic_sync
+
+    return start_civic_sync()
+
+
+@api.get("/documents/sync", tags=["pipeline"])
+def sync_civic_documents_status(request):
+    """How far the latest agenda and minutes download got."""
+    from api.civic_sync import civic_sync_status
+
+    return civic_sync_status()
+
+
 @api.get("/documents/{kind}/{row_id}")
 def civic_document_file(request, kind: str, row_id: int):
     """The stored agenda or minutes file for an in-page preview."""

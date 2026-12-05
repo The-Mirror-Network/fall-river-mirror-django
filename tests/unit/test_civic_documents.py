@@ -1,10 +1,13 @@
 """Parser tests for the City Council agenda listing. No network."""
 
 from api.civic_documents import (
+    CivicDocument,
     absolute_pdf_url,
+    file_name_for,
     page_is_sparse,
     parse_civic_listing,
     select_documents,
+    sync_documents,
     turn_is_worth_keeping,
 )
 from api.rag_constants import SOURCE_AGENDAS, SOURCE_MINUTES
@@ -74,6 +77,49 @@ def test_sparse_page_is_turned_when_the_new_read_has_real_words():
     )
     assert not page_is_sparse(prose)
     assert not turn_is_worth_keeping(turned, "noise")
+
+
+def test_sync_saves_missing_files_and_skips_ones_already_stored(tmp_path, monkeypatch):
+    saved = CivicDocument(
+        kind=SOURCE_AGENDAS,
+        url="https://www.fallriverma.gov/already.pdf",
+        label="Agenda Packet",
+        meeting_date="2026-10-27",
+        meeting_note="",
+    )
+    missing = CivicDocument(
+        kind=SOURCE_MINUTES,
+        url="https://www.fallriverma.gov/missing.pdf",
+        label="Minutes",
+        meeting_date="2026-10-13",
+        meeting_note="",
+    )
+    existing = tmp_path / saved.kind / file_name_for(saved)
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"%PDF-1.4 already")
+    (tmp_path / "manifest.json").write_text(
+        '{"https://www.fallriverma.gov/already.pdf": {"sha256": "abc"}}'
+    )
+
+    def fake_download(url, dest):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"%PDF-1.4 new")
+        return "def"
+
+    monkeypatch.setattr("api.civic_documents.download_pdf", fake_download)
+    status = sync_documents(
+        [saved, missing],
+        root=tmp_path,
+        meetings=0,
+        ocr=False,
+        ingest=False,
+        embed=False,
+    )
+    assert status["saved"] == 1
+    assert status["already_saved"] == 1
+    assert status["failed"] == 0
+    assert status["running"] is False
+    assert (tmp_path / missing.kind / file_name_for(missing)).exists()
 
 
 def test_spaces_in_pdf_links_are_encoded():

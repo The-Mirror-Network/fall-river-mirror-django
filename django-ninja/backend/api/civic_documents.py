@@ -284,6 +284,170 @@ def save_manifest(path: Path, manifest: dict) -> None:
     temporary.replace(path)
 
 
+def store_chunks(path: Path, *, kind: str, meeting_date: str, committee_name: str) -> tuple[int, int, int]:
+    from api.chunking import chunk_pdf_pages, extract_pdf_pages
+    from api.models import AgendaChunk, MeetingMinuteChunk
+    from api.models.category import resolve_category
+
+    model = AgendaChunk if kind == SOURCE_AGENDAS else MeetingMinuteChunk
+    source_path = str(Path(path).resolve())
+    pages = extract_pdf_pages(source_path)
+    pieces = chunk_pdf_pages(pages)
+    committee = resolve_category(committee_name) if committee_name else None
+    model.objects.filter(source_path=source_path).delete()
+    model.objects.bulk_create(
+        [
+            model(
+                source_path=source_path,
+                meeting_date=meeting_date,
+                committee=committee,
+                page_number=piece.page_number,
+                chunk_index=piece.chunk_index,
+                text=piece.text,
+            )
+            for piece in pieces
+        ]
+    )
+    characters = sum(len(text) for _, text in pages)
+    return len(pieces), len(pages), characters
+
+
+def sync_documents(
+    documents: list[CivicDocument] | None = None,
+    *,
+    root: Path,
+    meetings: int = 0,
+    dates: list[str] | None = None,
+    listing_url: str = LISTING_URL,
+    committee: str = "City Council",
+    ocr: bool = True,
+    ingest: bool = True,
+    embed: bool = True,
+    force: bool = False,
+) -> dict:
+    """Download every chosen agenda and minutes file that is not already saved.
+
+    ``meetings`` of 0 keeps the whole listing. Files already on disk are left
+    alone, so a later run picks up whatever is still missing.
+    """
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    manifest_path = root / "manifest.json"
+    manifest = load_manifest(manifest_path)
+    if documents is None:
+        page = fetch_listing(listing_url)
+        documents = parse_civic_listing(page, listing_url)
+    chosen = select_documents(documents, meetings=meetings, dates=dates)
+    status = {
+        "running": True,
+        "found": len(documents),
+        "chosen": len(chosen),
+        "saved": 0,
+        "already_saved": 0,
+        "stored": 0,
+        "failed": 0,
+        "last": "",
+        "errors": [],
+    }
+    _write_sync_status(root, status)
+    for doc in chosen:
+        try:
+            line, stored = _sync_one(
+                doc,
+                root,
+                manifest,
+                committee=committee,
+                ocr=ocr,
+                ingest=ingest,
+                embed=embed,
+                force=force,
+            )
+            status["last"] = line
+            if line.startswith("Saved "):
+                status["saved"] += 1
+            elif line.startswith("Already saved "):
+                status["already_saved"] += 1
+            status["stored"] += stored
+            print(line, flush=True)
+        except (CivicPdfError, subprocess.CalledProcessError, OSError) as exc:
+            status["failed"] += 1
+            message = f"{doc.meeting_date} {doc.label}: {exc}"
+            status["errors"] = (status["errors"] + [message])[-10:]
+            status["last"] = message
+            print(message, flush=True)
+        save_manifest(manifest_path, manifest)
+        _write_sync_status(root, status)
+    status["running"] = False
+    if not chosen:
+        status["last"] = "No agenda or minutes links found."
+    _write_sync_status(root, status)
+    return status
+
+
+def _sync_one(
+    doc: CivicDocument,
+    root: Path,
+    manifest: dict,
+    *,
+    committee: str,
+    ocr: bool,
+    ingest: bool,
+    embed: bool,
+    force: bool,
+) -> tuple[str, int]:
+    dest = root / doc.kind / file_name_for(doc)
+    entry = manifest.get(doc.url) or {}
+    if force or not dest.exists() or not entry.get("sha256"):
+        digest = download_pdf(doc.url, dest)
+        line = f"Saved {doc.kind} {doc.meeting_date} {doc.label} ({dest.stat().st_size} bytes)"
+    else:
+        digest = entry["sha256"]
+        line = f"Already saved {doc.kind} {doc.meeting_date} {doc.label}"
+    readable = dest
+    if ocr:
+        ocr_dest = dest.with_suffix(".ocr.pdf")
+        if force or entry.get("ocr_for_sha256") != digest or not ocr_dest.exists():
+            ocr_pdf(dest, ocr_dest)
+        readable = ocr_dest
+    manifest[doc.url] = {
+        "url": doc.url,
+        "sha256": digest,
+        "kind": doc.kind,
+        "meeting_date": doc.meeting_date,
+        "meeting_note": doc.meeting_note,
+        "label": doc.label,
+        "path": str(dest),
+        "ocr_path": str(readable) if readable != dest else "",
+        "ocr_for_sha256": digest if readable != dest else "",
+    }
+    if not ingest:
+        return line, 0
+    pieces, _pages, _characters = store_chunks(
+        readable,
+        kind=doc.kind,
+        meeting_date=doc.meeting_date,
+        committee_name=committee,
+    )
+    if embed and pieces:
+        from api.embeddings import EmbeddingError
+        from api.models import AgendaChunk, MeetingMinuteChunk
+        from api.vector_write import embed_queryset
+
+        model = AgendaChunk if doc.kind == SOURCE_AGENDAS else MeetingMinuteChunk
+        try:
+            embed_queryset(model.objects.filter(source_path=str(readable.resolve())))
+        except EmbeddingError as exc:
+            raise CivicPdfError(f"Could not build search vectors: {exc}") from exc
+    return line, pieces
+
+
+def _write_sync_status(root: Path, status: dict) -> None:
+    path = Path(root) / "sync-status.json"
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(status, indent=2, sort_keys=True))
+    temporary.replace(path)
+
+
 def _href(link) -> str:
     got = link.css("::attr(href)").get()
     if got:
