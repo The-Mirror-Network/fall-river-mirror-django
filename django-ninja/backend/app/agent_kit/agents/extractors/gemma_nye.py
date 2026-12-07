@@ -2,15 +2,13 @@
 Gemma Nye — Fall River meeting-data extractor (four-pass Gemini pipeline).
 
 One :meth:`GemmaNye.extract` call runs four sequential Gemini reading
-passes against the transcript. On Gemini 3.x / 2.5 the transcript is
-uploaded to a single :class:`CachedContent` once per extraction
-(``cache.create`` → four × ``generate`` → ``cache.delete``). Gemini 4
-models (including the default Neon pin) do not support explicit caches,
-so the transcript is inlined on each pass instead (implicit caching still
-discounts repeated prefixes). When an explicit cache *is* used, Gemini
-forbids ``system_instruction`` on ``generate`` when ``cached_content`` is
-set, so each pass's (different) system prompt is folded into its user
-turn instead of baked into the cache:
+passes against the transcript. The transcript is uploaded to a single
+:class:`CachedContent` once per extraction (``cache.create`` →
+four × ``generate`` → ``cache.delete``) and reused by all four passes.
+Gemini forbids ``system_instruction`` on ``generate`` when
+``cached_content`` is set, so each pass's (different) system prompt is
+folded into its user turn instead of baked into the cache — which is
+exactly what lets the four passes share one cache:
 
 1. ``extract`` — draft factual anchors (Pydantic-constrained shape).
 2. ``fact_check`` — re-emit the corrected full list of anchors, plus a
@@ -25,9 +23,8 @@ turn instead of baked into the cache:
    Replaced EditorAgent's post-hoc article spell-check; spelling now
    happens at the anchor layer, before journalists ever see the data.
 
-The four passes are independent on the LLM side: each generate sees only
-the transcript (cached or inlined) plus that pass's prompts — no
-conversation history flows between calls.
+The four passes are independent on the LLM side: the shared cache carries
+only the transcript, and no conversation history flows between calls.
 Cross-pass data dependencies flow only through the user message: pass 2
 sees pass 1's draft anchors; pass 4 sees both pass 2's corrected anchors
 and pass 3's bullets. None of that traffic relies on Gemini remembering
@@ -64,8 +61,7 @@ from app.agent_kit.agents.extractors.schemas import (
 )
 from app.agent_kit.utility_classes.llm_text_query import (
     ModelEnum,
-    gemini_supports_explicit_cache,
-    should_inline_gemini_transcript,
+    is_gemini_cache_too_small_error,
 )
 from app.agent_kit.utility_classes.prompt_utilities import format_bracket_timestamp
 from app.data.enum_classes import GeminiModel
@@ -110,11 +106,11 @@ class GemmaNye(BaseExtractor):
                                            pass 3's ``executive_summary_bullets`` —
                                            the only place those two streams are joined.
 
-    On Gemini 3.x / 2.5 the transcript is cached once per extraction
-    (``cache.create`` → four × ``generate`` → ``cache.delete``); Gemini 4
-    Neon inlines it instead. When an explicit cache is used, each pass's
-    system prompt is folded into its user turn (Gemini forbids
-    ``system_instruction`` on generate with ``cached_content``). Inter-pass
+    The transcript is cached once per extraction and reused by all four
+    passes (``cache.create`` → four × ``generate`` → ``cache.delete``).
+    Because Gemini forbids ``system_instruction`` on ``generate`` when
+    ``cached_content`` is set, each pass's (different) system prompt is
+    folded into its user turn rather than baked into the cache. Inter-pass
     communication happens through the user message only
     (``draft["data"]["factual_anchor_items"]`` for pass 2; pass-2 anchors +
     pass-3 bullets for pass 4) — never through conversation history.
@@ -133,11 +129,10 @@ class GemmaNye(BaseExtractor):
     SLANT = "neutral"
     STYLE = "structured"
 
-    # Long-context Gemini 4 Neon (GA) for transcripts that can reach hundreds
-    # of thousands of tokens. Override at instantiation time if you want to
-    # compare cost/quality against a cheaper Flash model (Flash still supports
-    # explicit CachedContent; Neon uses the inline / implicit-cache path).
-    MODEL: ClassVar[Optional[ModelEnum]] = GeminiModel.GEMINI_4_NEON
+    # Most capable GA Gemini text model that still supports explicit
+    # CachedContent (caches.create). Override at instantiation time to compare
+    # cost/quality against a cheaper Flash-Lite variant.
+    MODEL: ClassVar[Optional[ModelEnum]] = GeminiModel.GEMINI_3_8_FLASH
 
     # Suffix conventions: the existing BaseExtractor pair loaders read
     # ``{first}_{last}_system_instructions.md`` / ``_user_prompt.md``. The
@@ -291,67 +286,50 @@ class GemmaNye(BaseExtractor):
         #                                         (consumes pass-2 anchors AND pass-3 bullets —
         #                                         the only place those two streams are joined)
         #
-        # Transcript reuse across the four passes:
-        #   - Gemini 3.x / 2.5: upload once via caches.create, then generate
-        #     with cached_content (each pass folds its system prompt into the
-        #     user turn). Cache deleted once in finally.
-        #   - Gemini 4 (e.g. Neon): explicit CachedContent is unsupported;
-        #     skip caches.create and inline the transcript on every pass so
-        #     implicit caching can still discount repeated prefixes.
+        # The transcript is uploaded to a single Gemini cache once here and
+        # reused by all four passes. Each pass folds its own (different)
+        # system prompt into the user turn at generate time instead of
+        # baking it into the cache, so we no longer create and delete a
+        # cache per pass. The cache is deleted exactly once in the finally
+        # below, on every exit path (success or any pass failure).
         #
         # If any pass fails we return its failure envelope immediately;
         # no later pass runs and no partial result is stitched below.
         # ─────────────────────────────────────────────────────────────────
-        effective_model = self._resolve_model(model)
-        model_id = (
-            effective_model.value
-            if effective_model is not None
-            else GeminiModel.GEMINI_4_NEON.value
+        cache_name = self._create_extraction_cache(
+            transcript,
+            run_id=run_id,
+            youtube_video_id=youtube_video_id,
+            display_name=f"gemma:{youtube_video_id}:shared",
+            model=model,
+            system_instruction=None,
+            cache_pass_label="cache",
         )
         inline_transcript: Optional[str] = None
-        cache_name: Optional[str] = None
-        if not gemini_supports_explicit_cache(model_id):
-            inline_transcript = transcript
-            logger.info(
-                f"{self.FULL_NAME}: model={model_id} has no explicit cache; "
-                f"inline transcript yt={youtube_video_id} run_id={run_id} "
-                f"transcript_chars={len(transcript or '')}"
-            )
-        else:
-            cache_name = self._create_extraction_cache(
-                transcript,
-                run_id=run_id,
-                youtube_video_id=youtube_video_id,
-                display_name=f"gemma:{youtube_video_id}:shared",
-                model=model,
-                system_instruction=None,
-                cache_pass_label="cache",
-            )
-            if not cache_name:
-                cache_error = getattr(self, "_last_cache_create_error", None)
-                if should_inline_gemini_transcript(cache_error):
-                    inline_transcript = transcript
-                    logger.info(
-                        f"{self.FULL_NAME}: cache create not usable; inline transcript "
-                        f"yt={youtube_video_id} run_id={run_id} "
-                        f"transcript_chars={len(transcript or '')} "
-                        f"reason={cache_error!r}"
-                    )
-                else:
-                    logger.warning(
-                        f"{self.FULL_NAME}: cache create failed yt={youtube_video_id} "
-                        f"run_id={run_id}"
-                    )
-                    return self._failure_envelope(
-                        run_id,
-                        "Gemini cache create failed; see pcache log for details.",
-                        model=model,
-                    )
-            else:
+        if not cache_name:
+            cache_error = getattr(self, "_last_cache_create_error", None)
+            if is_gemini_cache_too_small_error(cache_error):
+                inline_transcript = transcript
                 logger.info(
-                    f"{self.FULL_NAME}: cache ready yt={youtube_video_id} run_id={run_id} "
-                    f"cache_name={cache_name}"
+                    f"{self.FULL_NAME}: cache below Gemini minimum; inline transcript "
+                    f"yt={youtube_video_id} run_id={run_id} "
+                    f"transcript_chars={len(transcript or '')}"
                 )
+            else:
+                logger.warning(
+                    f"{self.FULL_NAME}: cache create failed yt={youtube_video_id} "
+                    f"run_id={run_id}"
+                )
+                return self._failure_envelope(
+                    run_id,
+                    "Gemini cache create failed; see pcache log for details.",
+                    model=model,
+                )
+        else:
+            logger.info(
+                f"{self.FULL_NAME}: cache ready yt={youtube_video_id} run_id={run_id} "
+                f"cache_name={cache_name}"
+            )
 
         try:
             self._inline_transcript = inline_transcript
@@ -533,11 +511,7 @@ class GemmaNye(BaseExtractor):
     def _user_message_with_inline_transcript(
         user_message: str, transcript: str
     ) -> str:
-        """Append the meeting transcript when explicit cache is unavailable.
-
-        Used when the model rejects ``caches.create`` (Gemini 4) or the
-        content is under Gemini's minimum cache size.
-        """
+        """Append the meeting transcript when Gemini cache create is too small."""
         msg = user_message
         for old, new in (
             ("available to you as cached content", "provided below"),

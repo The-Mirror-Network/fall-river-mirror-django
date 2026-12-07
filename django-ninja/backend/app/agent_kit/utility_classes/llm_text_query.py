@@ -34,46 +34,10 @@ logger = logging.getLogger(__name__)
 # Gemini rejects caches below this token total (transcript + system_instruction).
 GEMINI_CACHE_TOO_SMALL_MARKER = "Cached content is too small"
 
-# Gemini 4 models reject explicit CachedContent; match common API error text.
-_GEMINI_EXPLICIT_CACHE_UNSUPPORTED_MARKERS = (
-    "explicit caching",
-    "CachedContent is not supported",
-    "cached content is not supported",
-    "does not support caching",
-    "Caching is not supported",
-)
-
 
 def is_gemini_cache_too_small_error(error: str | None) -> bool:
     """True when ``caches.create`` failed because content is under the API minimum."""
     return bool(error and GEMINI_CACHE_TOO_SMALL_MARKER in error)
-
-
-def gemini_supports_explicit_cache(model_id: str | None) -> bool:
-    """Return whether ``caches.create`` / ``cached_content`` work for ``model_id``.
-
-    Gemini 4 models (``gemini-4-*``) support implicit caching only; calling
-    ``caches.create`` or passing ``cached_content`` fails. Gemini 3.x / 2.5
-    still accept explicit CachedContent.
-    """
-    if not model_id:
-        return True
-    return not str(model_id).startswith("gemini-4-")
-
-
-def is_gemini_explicit_cache_unsupported_error(error: str | None) -> bool:
-    """True when ``caches.create`` failed because the model rejects explicit caches."""
-    if not error:
-        return False
-    lowered = error.lower()
-    return any(marker.lower() in lowered for marker in _GEMINI_EXPLICIT_CACHE_UNSUPPORTED_MARKERS)
-
-
-def should_inline_gemini_transcript(error: str | None) -> bool:
-    """True when extraction should fall back to an uncached inline transcript."""
-    return is_gemini_cache_too_small_error(error) or is_gemini_explicit_cache_unsupported_error(
-        error
-    )
 
 
 # Union type alias for any model enum value accepted by :class:`LLMTextQuery`.
@@ -335,16 +299,14 @@ class LLMTextQuery:
     ) -> str | JSONResponse:
         """Upload ``transcript`` as ``CachedContent``; return the cache name.
 
-        Explicit ``caches.create`` works on Gemini 3.x / 2.5 only. Gemini 4
-        models (``gemini-4-*``) reject it — callers should check
-        :func:`gemini_supports_explicit_cache` and use
-        :meth:`gemini_generate_structured` with an inlined transcript instead.
-
         The returned name is opaque (Gemini-assigned, looks like
         ``cachedContents/...``) and is passed to subsequent
         :meth:`gemini_generate_with_cache` calls via the ``cache_name``
         argument. TTL minimum is 60s, maximum is 7 days; default is 900s
         which comfortably covers a multi-pass extraction.
+
+        Requires a model that supports explicit CachedContent (Gemini 3.x /
+        2.5 on ``generateContent``). Gemini 4 models are implicit-cache only.
 
         When ``system_instruction`` is set here, it is baked into the cache
         and must **not** be passed again on :meth:`gemini_generate_with_cache`

@@ -19,12 +19,16 @@ def test_chat_writer_model_name_is_a_gemini_model() -> None:
     assert GeminiModel("gemini-3.5-flash-lite") is GeminiModel.GEMINI_3_5_FLASH_LITE
 
 
-def test_gemini_4_neon_is_default_and_gemma_pin() -> None:
-    """Gemini provider default and GemmaNye pin must track the GA Neon id."""
-    assert GeminiModel.GEMINI_4_NEON.value == "gemini-4-neon"
-    assert DEFAULT_MODEL_FOR_PROVIDER[TextLLMProvider.GEMINI] is GeminiModel.GEMINI_4_NEON
-    assert GemmaNye.MODEL is GeminiModel.GEMINI_4_NEON
+def test_gemini_3_8_flash_is_default_and_gemma_pin() -> None:
+    """Gemini default and GemmaNye pin track GA 3.8 Flash (explicit-cache capable)."""
+    assert GeminiModel.GEMINI_3_8_FLASH.value == "gemini-3.8-flash"
+    assert (
+        DEFAULT_MODEL_FOR_PROVIDER[TextLLMProvider.GEMINI]
+        is GeminiModel.GEMINI_3_8_FLASH
+    )
+    assert GemmaNye.MODEL is GeminiModel.GEMINI_3_8_FLASH
     assert not hasattr(GeminiModel, "GEMINI_3_PRO_PREVIEW")
+    assert not hasattr(GeminiModel, "GEMINI_4_NEON")
 
 
 def test_resolve_gemini_text_model_accepts_gemini_enum() -> None:
