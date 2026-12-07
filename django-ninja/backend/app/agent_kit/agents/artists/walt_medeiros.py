@@ -77,26 +77,11 @@ class WaltMedeiros(BaseArtist):
         """Distill anchors into a storyline, then write the backyard strip."""
         return self._creator().draft(anchor_lines)
 
-    def draft_from_events(
-        self,
-        events: list[str],
-        *,
-        from_id: int | None = None,
-        from_slug: str | None = None,
-    ) -> ComicDraft:
-        """Single-source strip (legacy article fallback)."""
-        return self._creator().draft_from_article(
-            events, from_id=from_id, from_slug=from_slug
-        )
-
     def extract_storyline(self, anchor_lines: list[str]) -> StorylinePlan:
         return self._creator().plan_storyline(anchor_lines)
 
     def write_strip_from_plan(self, plan: StorylinePlan) -> RatsAndChickensStrip:
         return self._creator().write_script(plan)
-
-    def write_strip(self, events: list[str]) -> RatsAndChickensStrip:
-        return self._creator().draft_from_article(events).strip
 
     def _llm_raw(self, system: str, user: str) -> str:
         return self._creator()._llm_raw(system, user)

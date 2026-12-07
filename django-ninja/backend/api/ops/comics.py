@@ -35,19 +35,19 @@ CREATE_COMIC_EXAMPLE = {"no_image": False}
 
 
 class CreateComicIn(Schema):
-    """Optional inputs for generating this week's Rats and Chickens strip."""
+    """Optional inputs for generating a Rats and Chickens strip from a storyline."""
 
     model_config = ConfigDict(json_schema_extra={"example": CREATE_COMIC_EXAMPLE})
 
-    from_id: int | None = Field(
+    storyline_id: int | None = Field(
         default=None,
         examples=[None],
-        description="Build from one news article by database id instead of recent anchors.",
+        description="Desk storyline id. When omitted, picks a recent open storyline.",
     )
-    from_slug: str | None = Field(
-        default=None,
-        examples=[None],
-        description="Build from one news article by slug instead of recent anchors.",
+    allow_sensitive: bool = Field(
+        default=False,
+        examples=[False],
+        description="Allow a sensitivity-tagged storyline (Ronald override).",
     )
     no_image: bool = Field(
         default=False,
@@ -75,8 +75,8 @@ class CreateComicOut(Schema):
 
 class CreateRunIn(Schema):
     series: str = Field(default="rats-and-chickens")
-    from_id: int | None = None
-    from_slug: str | None = None
+    storyline_id: int | None = None
+    allow_sensitive: bool = False
     draw: bool = True
 
 
@@ -139,8 +139,8 @@ def _audit_write(
 def _create_comic(payload: CreateComicIn) -> dict:
     try:
         return publish_rats_and_chickens(
-            from_id=payload.from_id,
-            from_slug=payload.from_slug,
+            storyline_id=payload.storyline_id,
+            allow_sensitive=payload.allow_sensitive,
             no_image=payload.no_image,
         )
     except ComicPublishError as exc:
@@ -149,12 +149,12 @@ def _create_comic(payload: CreateComicIn) -> dict:
 
 @router.post(
     "/comics",
-    response={200: dict, 400: dict, 401: dict, 403: dict, 404: dict, 503: dict},
+    response={200: dict, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict, 503: dict},
     auth=ComicsAuth(SCOPE_COMICS_CREATE),
     summary="Create this week's comic (stops at in_review)",
 )
 def create_comic(request, payload: CreateComicIn):
-    """Generate a Rats and Chickens run from recent anchors (or one article).
+    """Generate a Rats and Chickens run from one desk storyline.
 
     Auth: ``Authorization: Bearer <token>`` (scope ``comics:create``),
     ``X-Comics-Service-Key``, or staff session. Does not publish —
@@ -225,8 +225,8 @@ def post_create_run(request, payload: CreateRunIn):
     try:
         run = create_run(
             payload.series,
-            from_id=payload.from_id,
-            from_slug=payload.from_slug,
+            storyline_id=payload.storyline_id,
+            allow_sensitive=payload.allow_sensitive,
             draw=payload.draw,
         )
         result = run_to_api_dict(run)
