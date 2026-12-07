@@ -99,6 +99,10 @@ class TextLLMProvider(str, Enum):
 class GeminiModel(str, Enum):
     """Google Gemini model identifiers passed to ``google-genai`` SDK calls."""
 
+    # Gemini 4 (GA text models). Desk defaults to Neon; extractor PR may also use it.
+    GEMINI_4_NEON = "gemini-4-neon"
+    GEMINI_4_CARBON = "gemini-4-carbon"
+    GEMINI_4_HYDROGEN = "gemini-4-hydrogen"
     # Preview / frontier (1M context, replaces thinking_budget with thinking_level)
     GEMINI_3_PRO_PREVIEW = "gemini-3-pro-preview"
     GEMINI_3_FLASH_PREVIEW = "gemini-3-flash-preview"
