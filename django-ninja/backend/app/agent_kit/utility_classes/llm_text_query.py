@@ -99,6 +99,9 @@ class LLMTextQuery:
         self.last_usage: dict[str, int] | None = None
         self.usage_total: dict[str, int] = empty_usage()
         self.usage_call_count: int = 0
+        # Optional Gemini thinking level (e.g. "low") for GenerateContentConfig.
+        # Unset means provider default. Used by the storyline desk adjudicator.
+        self.gemini_thinking_level: str | None = None
 
         logger.info(
             f"LLMTextQuery init provider={provider.value} model={self.model_id} "
@@ -268,12 +271,22 @@ class LLMTextQuery:
             from google.genai import types  # noqa: WPS433
 
             logger.debug(f"Gemini generate_content starting model={model}")
+            config_kwargs: dict = {"system_instruction": context or None}
+            thinking = (self.gemini_thinking_level or "").strip()
+            if thinking:
+                # Gemini 4 thinking_level; ignore if SDK/types lack the field.
+                try:
+                    config_kwargs["thinking_config"] = types.ThinkingConfig(
+                        thinking_level=thinking
+                    )
+                except (TypeError, AttributeError, ValueError):
+                    logger.debug(
+                        "Gemini thinking_config unsupported; continuing without it"
+                    )
             response = client.models.generate_content(
                 model=model,
                 contents=message,
-                config=types.GenerateContentConfig(
-                    system_instruction=context or None,
-                ),
+                config=types.GenerateContentConfig(**config_kwargs),
             )
             self._record_usage(normalize_gemini_usage(response))
             text = (getattr(response, "text", None) or "").strip()
