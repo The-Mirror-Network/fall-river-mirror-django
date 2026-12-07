@@ -2266,8 +2266,9 @@ class PipelineService:
                 is wired; unknown values return ``unknown_extractor``.
             text_model: Optional Gemini model override for all four LLM
                 passes. When omitted, the extractor's class default applies
-                (``GEMINI_3_PRO_PREVIEW`` for Gemma). Use a Flash variant
-                when billing is off or quotas are tight.
+                (``GEMINI_4_NEON`` for Gemma). Use a Flash variant when
+                billing is off or quotas are tight (Flash still supports
+                explicit CachedContent; Neon inlines the transcript).
             persist: When ``True`` (default), write anchors and audit rows to
                 the database and update the transcript committee. When
                 ``False``, skip persistence and include ``article_context``,

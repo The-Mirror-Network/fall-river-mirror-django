@@ -89,7 +89,7 @@ class BaseExtractor(BaseCreator):
 
     # Per-extractor model selection. ``None`` falls back to the provider's default
     # in :data:`~app.data.enum_classes.DEFAULT_MODEL_FOR_PROVIDER`. Subclasses
-    # override this to pin a specific Gemini model (e.g. ``GeminiModel.GEMINI_3_PRO_PREVIEW``
+    # override this to pin a specific Gemini model (e.g. ``GeminiModel.GEMINI_4_NEON``
     # for long-context extraction work). Callers may also override at construction
     # time once we wire that into the extractor classes themselves.
     MODEL: ClassVar[Optional[ModelEnum]] = None

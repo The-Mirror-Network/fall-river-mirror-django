@@ -99,10 +99,12 @@ class TextLLMProvider(str, Enum):
 class GeminiModel(str, Enum):
     """Google Gemini model identifiers passed to ``google-genai`` SDK calls."""
 
-    # Preview / frontier (1M context, replaces thinking_budget with thinking_level)
-    GEMINI_3_PRO_PREVIEW = "gemini-3-pro-preview"
+    # Gemini 4 GA (1M unified context; thinking_level only — no thinking_budget;
+    # implicit caching only — caches.create / cached_content unsupported)
+    GEMINI_4_NEON = "gemini-4-neon"
+    # Preview / prior frontier
     GEMINI_3_FLASH_PREVIEW = "gemini-3-flash-preview"
-    # Stable
+    # Stable Gemini 3.x (still support explicit CachedContent)
     GEMINI_3_5_FLASH = "gemini-3.5-flash"
     GEMINI_3_5_FLASH_LITE = "gemini-3.5-flash-lite"
     GEMINI_3_1_FLASH_LITE = "gemini-3.1-flash-lite"
@@ -143,7 +145,7 @@ PROVIDER_TO_MODEL_ENUM: Dict["TextLLMProvider", type] = {
 # Default model per provider when the caller does not pass an explicit choice.
 # Picked for "best generally-capable model" per provider, not cheapest.
 DEFAULT_MODEL_FOR_PROVIDER: Dict["TextLLMProvider", Enum] = {
-    TextLLMProvider.GEMINI: GeminiModel.GEMINI_3_PRO_PREVIEW,
+    TextLLMProvider.GEMINI: GeminiModel.GEMINI_4_NEON,
     TextLLMProvider.XAI: XaiModel.GROK_4_3,
     TextLLMProvider.ANTHROPIC: AnthropicModel.CLAUDE_SONNET_4_6,
 }
