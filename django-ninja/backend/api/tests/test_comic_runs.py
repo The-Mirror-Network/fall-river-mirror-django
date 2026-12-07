@@ -88,7 +88,13 @@ class ComicRunLifecycleTests(TestCase):
         return_value=_draft(),
     )
     def test_create_run_no_draw_stays_draft_no_article(self, _mock):
-        with patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
             run = create_run(draw=False)
         self.assertEqual(run.status, ComicRun.Status.DRAFT)
         self.assertFalse(Article.objects.filter(article_type=comic_type()).exists())
@@ -104,7 +110,13 @@ class ComicRunLifecycleTests(TestCase):
         return_value=_draft(),
     )
     def test_draw_moves_to_in_review(self, _draft_mock, _draw_mock):
-        with patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
             run = create_run(draw=True)
         self.assertEqual(run.status, ComicRun.Status.IN_REVIEW)
         self.assertEqual(run.panels.filter(is_selected=True).count(), 4)
@@ -121,7 +133,13 @@ class ComicRunLifecycleTests(TestCase):
         return_value=_draft(),
     )
     def test_approve_publish_creates_article(self, _d, _draw):
-        with patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
             run = create_run(draw=True)
         run = approve_run(run.pk, user=self.staff)
         self.assertEqual(run.status, ComicRun.Status.APPROVED)
@@ -145,7 +163,13 @@ class ComicRunLifecycleTests(TestCase):
         return_value=_draft(),
     )
     def test_approve_and_publish_combined(self, _d, _draw):
-        with patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
             run = create_run(draw=True)
         result = approve_and_publish(run.pk, user=self.staff)
         run.refresh_from_db()
@@ -162,12 +186,24 @@ class ComicRunLifecycleTests(TestCase):
         return_value=_draft(),
     )
     def test_reject_and_request_changes(self, _d, _draw):
-        with patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
             run = create_run(draw=True)
         rejected = reject_run(run.pk, reason="nope", user=self.staff)
         self.assertEqual(rejected.status, ComicRun.Status.REJECTED)
 
-        with patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
             run2 = create_run(draw=True)
         changed = request_changes_run(run2.pk, feedback="fix panel 2", user=self.staff)
         self.assertEqual(changed.status, ComicRun.Status.DRAFT)
@@ -213,7 +249,13 @@ class ComicRunLifecycleTests(TestCase):
             return _fake_draw(strip, index, image_model=image_model)
 
         mock_draw.side_effect = fail_on_third
-        with patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
             with self.assertRaises(ComicPublishError):
                 create_run(draw=True)
         run = ComicRun.objects.latest("id")
@@ -349,7 +391,13 @@ class ComicAdminActionTests(TestCase):
         return_value=_draft(),
     )
     def test_staff_can_approve_and_publish(self, _d, _draw):
-        with patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
             run = create_run(draw=True)
         result = approve_and_publish(run.pk, user=self.staff)
         run.refresh_from_db()
