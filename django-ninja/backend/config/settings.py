@@ -250,7 +250,9 @@ MCP_ALLOWED_ORIGINS = os.environ.get("MCP_ALLOWED_ORIGINS", "")
 # Storyline desk (off by default until enabled on dev).
 STORYLINE_DESK_ENABLED = os.environ.get("STORYLINE_DESK_ENABLED", "0") == "1"
 STORYLINE_DESK_PROVIDER = os.environ.get("STORYLINE_DESK_PROVIDER", "gemini")
-STORYLINE_DESK_MODEL = os.environ.get("STORYLINE_DESK_MODEL", "gemini-4-neon")
+# Empty model → fall back to DEFAULT_MODEL_FOR_PROVIDER[GEMINI] at runtime
+# (follows whichever cache-capable Gemini default the extractor PR lands).
+STORYLINE_DESK_MODEL = os.environ.get("STORYLINE_DESK_MODEL", "").strip()
 STORYLINE_DESK_THINKING_LEVEL = os.environ.get("STORYLINE_DESK_THINKING_LEVEL", "low")
 STORYLINE_DORMANT_DAYS = int(os.environ.get("STORYLINE_DORMANT_DAYS", "30"))
 STORYLINE_T_FLOOR = float(os.environ.get("STORYLINE_T_FLOOR", "0.45"))

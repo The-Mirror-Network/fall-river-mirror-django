@@ -13,7 +13,12 @@ from django.conf import settings
 
 from api.models.storyline import SENSITIVITY_TAG_SET
 from app.agent_kit.agents.storyline_desk.candidates import AnchorCandidates
-from app.data.enum_classes import GeminiModel, TextLLMProvider, XaiModel
+from app.data.enum_classes import (
+    DEFAULT_MODEL_FOR_PROVIDER,
+    GeminiModel,
+    TextLLMProvider,
+    XaiModel,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -69,28 +74,27 @@ def load_user_prompt_template() -> str:
 
 
 def resolve_desk_llm() -> tuple[TextLLMProvider, Any]:
+    """Resolve desk provider/model from settings.
+
+    When ``STORYLINE_DESK_MODEL`` is unset, use
+    ``DEFAULT_MODEL_FOR_PROVIDER[TextLLMProvider.GEMINI]`` so the desk follows
+    the shared Gemini default (set by the separate extractor PR).
+    """
     provider_raw = (
         getattr(settings, "STORYLINE_DESK_PROVIDER", "gemini") or "gemini"
     ).strip().lower()
-    model_raw = (
-        getattr(settings, "STORYLINE_DESK_MODEL", "gemini-4-neon") or "gemini-4-neon"
-    ).strip()
-    if provider_raw == "gemini":
-        provider = TextLLMProvider.GEMINI
-        try:
-            model = GeminiModel(model_raw)
-        except ValueError:
-            model = GeminiModel.GEMINI_4_NEON
-        return provider, model
+    model_raw = (getattr(settings, "STORYLINE_DESK_MODEL", "") or "").strip()
+
     if provider_raw == "xai":
         provider = TextLLMProvider.XAI
-        try:
-            model = XaiModel(model_raw)
-        except ValueError:
-            model = XaiModel.GROK_4_3
-        return provider, model
-    # Fallback: gemini neon
-    return TextLLMProvider.GEMINI, GeminiModel.GEMINI_4_NEON
+        if model_raw:
+            return provider, XaiModel(model_raw)
+        return provider, DEFAULT_MODEL_FOR_PROVIDER[TextLLMProvider.XAI]
+
+    provider = TextLLMProvider.GEMINI
+    if model_raw:
+        return provider, GeminiModel(model_raw)
+    return provider, DEFAULT_MODEL_FOR_PROVIDER[TextLLMProvider.GEMINI]
 
 
 def _anchor_block(cands: AnchorCandidates) -> str:
