@@ -72,6 +72,29 @@ class UserProfileInline(admin.StackedInline):
 
 class UserAdmin(BaseUserAdmin):
     inlines = (UserProfileInline,)
+    list_display = (
+        "username",
+        "email",
+        "on_mailing_list",
+        "asked_about_list",
+        "last_login",
+        "is_staff",
+    )
+    list_filter = BaseUserAdmin.list_filter + (
+        "profile__is_subscribed",
+        "profile__mailing_asked",
+    )
+    list_select_related = ("profile",)
+
+    @admin.display(boolean=True, description="On mailing list", ordering="profile__is_subscribed")
+    def on_mailing_list(self, user):
+        profile = getattr(user, "profile", None)
+        return bool(profile and profile.is_subscribed)
+
+    @admin.display(boolean=True, description="Asked about the list", ordering="profile__mailing_asked")
+    def asked_about_list(self, user):
+        profile = getattr(user, "profile", None)
+        return bool(profile and profile.mailing_asked)
 
 
 # Register User with custom admin
@@ -88,9 +111,26 @@ class SocialIdentityAdmin(admin.ModelAdmin):
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ("id", "user", "is_subscribed", "stripe_customer_id")
-    list_filter = ("is_subscribed",)
+    list_display = (
+        "id",
+        "user",
+        "email",
+        "is_subscribed",
+        "mailing_asked",
+        "last_sign_in",
+        "stripe_customer_id",
+    )
+    list_filter = ("is_subscribed", "mailing_asked")
+    list_select_related = ("user",)
     search_fields = ("user__username", "user__email", "stripe_customer_id")
+
+    @admin.display(description="Email", ordering="user__email")
+    def email(self, profile):
+        return profile.user.email
+
+    @admin.display(description="Last sign-in", ordering="user__last_login")
+    def last_sign_in(self, profile):
+        return profile.user.last_login
     raw_id_fields = ("user",)
 
 

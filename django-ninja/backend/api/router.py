@@ -26,6 +26,7 @@ from api.meeting_dates import ToDate
 from api.models import Article, Art, Category
 from api.models.category import UNCATEGORIZED_NAME, category_name
 from api.auth_routes import router as auth_router
+from api.mailing_routes import router as mailing_router
 from api.ops import register_ops
 from api.rag_constants import ALL_SOURCES, CHAT_DEFAULT_HITS, CHAT_MAX_HITS
 from api.retrieve import attach_articles, attach_mentioned_meetings, chat_subject, retrieve
@@ -34,6 +35,7 @@ from api.typesense_articles import TypesenseUnavailable, search_articles
 api = NinjaAPI(title="Fall River Mirror", version="0.1.0")
 register_ops(api)
 api.add_router("/auth", auth_router)
+api.add_router("/mailing-list", mailing_router)
 logger = logging.getLogger(__name__)
 
 

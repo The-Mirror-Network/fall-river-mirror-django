@@ -1,0 +1,18 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { MailingListForm } from "@/components/blocks/mailing-list-form";
+---
+
+<Layout
+  title="Mailing list — Fall River Mirror"
+  description="Get the week's Fall River Mirror headlines by email."
+>
+  <article class="mx-auto max-w-md">
+    <h1 class="nyt-headline-page">Mailing list</h1>
+    <p class="nyt-dek mt-5 text-lg text-muted-foreground">
+      One email a week, with links back to the stories. Confirm from your inbox.
+      Signing in later uses this same email.
+    </p>
+    <MailingListForm client:load />
+  </article>
+</Layout>
