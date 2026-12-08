@@ -11,6 +11,7 @@ from django.utils import timezone
 from api.models import (
     Anchor,
     AnchorStorylineState,
+    Article,
     Storyline,
     StorylineAnchor,
     StorylineChapter,
@@ -620,6 +621,164 @@ def youtube_watch_url(youtube_id: str, timestamp_seconds: int | None) -> str | N
     if seconds < 0:
         return f"https://www.youtube.com/watch?v={yid}"
     return f"https://www.youtube.com/watch?v={yid}&t={seconds}s"
+
+
+def _normalize_storyline_title(title: str) -> str:
+    cleaned = "".join(ch.lower() if ch.isalnum() else " " for ch in title or "")
+    return " ".join(cleaned.split())
+
+
+def _shares_title_phrase(left: list[str], right: list[str], length: int = 4) -> bool:
+    if len(left) < length or len(right) < length:
+        return False
+    phrases = {
+        " ".join(left[index : index + length]) for index in range(len(left) - length + 1)
+    }
+    return any(
+        " ".join(right[index : index + length]) in phrases
+        for index in range(len(right) - length + 1)
+    )
+
+
+def _mark_title_repeats(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flag titles a reader could confuse with another row in the same list."""
+    norms = [_normalize_storyline_title(row.get("title") or "").split() for row in rows]
+    counts: dict[str, int] = {}
+    for tokens in norms:
+        key = " ".join(tokens)
+        if key:
+            counts[key] = counts.get(key, 0) + 1
+    marked: list[dict[str, Any]] = []
+    for row, tokens in zip(rows, norms):
+        key = " ".join(tokens)
+        repeat = bool(key) and counts.get(key, 0) > 1
+        if not repeat and tokens:
+            repeat = any(
+                other is not tokens and _shares_title_phrase(tokens, other)
+                for other in norms
+            )
+        marked.append({**row, "repeat": repeat})
+    return marked
+
+
+def _meetings_by_storyline(storyline_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+    """One row per meeting date, in the order the storyline was heard."""
+    links = (
+        StorylineAnchor.objects.filter(storyline_id__in=storyline_ids, is_active=True)
+        .select_related("anchor__transcript__category")
+        .order_by("meeting_date", "id")
+    )
+    grouped: dict[int, list[dict[str, Any]]] = {}
+    for link in links:
+        meeting_date = link.meeting_date.isoformat() if link.meeting_date else None
+        committee = ""
+        transcript = getattr(link.anchor, "transcript", None)
+        category = getattr(transcript, "category", None) if transcript is not None else None
+        if category is not None:
+            committee = (getattr(category, "name", None) or "").strip()
+        posts = grouped.setdefault(link.storyline_id, [])
+        if posts and posts[-1]["date"] == meeting_date:
+            if committee and committee != posts[-1]["committee"]:
+                posts[-1]["committee"] = ""
+            continue
+        posts.append({"date": meeting_date, "committee": committee})
+    return grouped
+
+
+def public_index() -> dict[str, Any]:
+    """Slim public list for the homepage rail and the storyline archive."""
+    storylines = list(
+        Storyline.objects.exclude(status=Storyline.Status.MERGED).order_by(
+            "-last_anchor_date", "-id"
+        )
+    )
+    meetings = _meetings_by_storyline([storyline.pk for storyline in storylines])
+    rows = [
+        {
+            "id": storyline.pk,
+            "slug": storyline.slug,
+            "title": storyline.title,
+            "question": storyline.question,
+            "status": storyline.status,
+            "last_anchor_date": (
+                storyline.last_anchor_date.isoformat()
+                if storyline.last_anchor_date
+                else None
+            ),
+            "meetings": meetings.get(storyline.pk, []),
+        }
+        for storyline in storylines
+    ]
+    return {"storylines": _mark_title_repeats(rows)}
+
+
+def public_detail(slug: str) -> dict[str, Any] | None:
+    """One public storyline, with the meetings that belong to it."""
+    storyline = (
+        Storyline.objects.exclude(status=Storyline.Status.MERGED)
+        .filter(slug=(slug or "").strip())
+        .first()
+    )
+    if storyline is None:
+        return None
+    links = (
+        StorylineAnchor.objects.filter(storyline=storyline, is_active=True)
+        .select_related(
+            "anchor",
+            "anchor__transcript",
+            "anchor__transcript__category",
+        )
+        .order_by("meeting_date", "anchor_id", "id")
+    )
+    youtube_ids = [
+        link.anchor.transcript_id
+        for link in links
+        if link.anchor_id and link.anchor.transcript_id
+    ]
+    articles_by_video: dict[str, dict[str, str]] = {}
+    article_rows = (
+        Article.objects.filter(youtube_id__in=youtube_ids, published_at__isnull=False)
+        .order_by("published_at", "id")
+        .values("youtube_id", "slug", "title")
+    )
+    for article in article_rows:
+        articles_by_video[article["youtube_id"]] = {
+            "slug": article["slug"],
+            "title": (article["title"] or "").strip(),
+        }
+    filings = []
+    for link in links:
+        row = _anchor_timeline_row(link)
+        article = articles_by_video.get(link.anchor.transcript_id or "")
+        filings.append(
+            {
+                "meeting_date": row["meeting_date"],
+                "committee": row["committee"],
+                "headline": row["headline"],
+                "text": row["text"],
+                "article_slug": article["slug"] if article else None,
+                "article_title": article["title"] if article else None,
+            }
+        )
+    return {
+        "id": storyline.pk,
+        "slug": storyline.slug,
+        "title": storyline.title,
+        "question": storyline.question,
+        "summary": storyline.summary,
+        "status": storyline.status,
+        "first_anchor_date": (
+            storyline.first_anchor_date.isoformat()
+            if storyline.first_anchor_date
+            else None
+        ),
+        "last_anchor_date": (
+            storyline.last_anchor_date.isoformat()
+            if storyline.last_anchor_date
+            else None
+        ),
+        "filings": filings,
+    }
 
 
 def public_timeline(

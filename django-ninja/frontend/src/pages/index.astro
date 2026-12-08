@@ -5,6 +5,8 @@ import { LatestGrid } from "@/components/blocks/latest-grid";
 import { LatestInfinite } from "@/components/blocks/latest-infinite";
 import { EmptyState } from "@/components/blocks/empty-state";
 import { SportsDesk } from "@/components/blocks/sports-desk";
+import { StorylineRail } from "@/components/blocks/storyline-rail";
+import { HOME_STORYLINE_COUNT, type StorylineCard } from "@/lib/storylines";
 import { deskLabel, formatMeetingDate } from "@/lib/format";
 import {
   categoryArchiveHref,
@@ -51,10 +53,11 @@ let topArticles: Article[] = [];
 let historicalArticles: Article[] = [];
 let publicSafetyArticles: Article[] = [];
 let sportsArticles: Article[] = [];
+let storylines: StorylineCard[] = [];
 let fetchError: string | null = null;
 
 try {
-  const [topRes, historicalRes, latestRes, publicSafetyRes, sportsRes] =
+  const [topRes, historicalRes, latestRes, publicSafetyRes, sportsRes, storyRes] =
     await Promise.all([
       fetch(
         `${apiBase}/api/articles?desks=${encodeURIComponent(topDesks)}&limit=8`,
@@ -65,6 +68,7 @@ try {
       ),
       fetch(`${apiBase}/api/articles?desks=public_safety&limit=3`),
       fetch(`${apiBase}/api/articles?desks=sports&limit=6`),
+      fetch(`${apiBase}/api/storylines/public`),
     ]);
 
   if (!topRes.ok) {
@@ -95,6 +99,11 @@ try {
     fetchError = fetchError ?? `API returned ${sportsRes.status}`;
   } else {
     sportsArticles = await sportsRes.json();
+  }
+
+  if (storyRes.ok) {
+    const body = await storyRes.json();
+    storylines = (body.storylines ?? []).slice(0, HOME_STORYLINE_COUNT);
   }
 } catch (err) {
   fetchError = err instanceof Error ? err.message : String(err);
@@ -128,6 +137,8 @@ const hasAny =
       />
     )
   }
+
+  {storylines.length > 0 && <StorylineRail client:load storylines={storylines} />}
 
   {
     publicSafetyArticles.length > 0 && (
