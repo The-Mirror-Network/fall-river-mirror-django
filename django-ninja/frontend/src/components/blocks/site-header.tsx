@@ -88,15 +88,6 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
                 Archive
               </a>
               <a
-                href="/entertainment/"
-                className={cn(
-                  buttonVariants({ variant: "ghost", size: "lg" }),
-                  "justify-start font-sans text-sm font-semibold uppercase tracking-[0.14em]"
-                )}
-              >
-                Entertainment
-              </a>
-              <a
                 href="/chat/"
                 className={cn(
                   buttonVariants({ variant: "ghost", size: "lg" }),
@@ -104,6 +95,15 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
                 )}
               >
                 Chat
+              </a>
+              <a
+                href="/mailing-list/"
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "lg" }),
+                  "justify-start font-sans text-sm font-semibold uppercase tracking-[0.14em]"
+                )}
+              >
+                Subscribe
               </a>
               <a
                 href="/about"
@@ -150,11 +150,6 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
               </NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem>
-              <NavigationMenuLink href="/entertainment/" className={navLinkClass}>
-                Entertainment
-              </NavigationMenuLink>
-            </NavigationMenuItem>
-            <NavigationMenuItem>
               <NavigationMenuTrigger className={navLinkClass}>
                 Committees
               </NavigationMenuTrigger>
@@ -176,6 +171,11 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
             <NavigationMenuItem>
               <NavigationMenuLink href="/chat/" className={navLinkClass}>
                 Chat
+              </NavigationMenuLink>
+            </NavigationMenuItem>
+            <NavigationMenuItem>
+              <NavigationMenuLink href="/mailing-list/" className={navLinkClass}>
+                Subscribe
               </NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem>

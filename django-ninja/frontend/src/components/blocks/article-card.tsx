@@ -41,8 +41,8 @@ export function ArticleCard({
     : highlightSummary
       ? searchSnippetHtml(summary)
       : truncateSummaryHtml(summary, 2);
-  const badgeHref = isComic ? "/entertainment/" : categoryArchiveHref(section);
-  const badgeLabel = isComic ? "Entertainment" : section;
+  const badgeHref = isComic ? undefined : categoryArchiveHref(section);
+  const badgeLabel = isComic ? "Comic" : section;
 
   return (
     <Card

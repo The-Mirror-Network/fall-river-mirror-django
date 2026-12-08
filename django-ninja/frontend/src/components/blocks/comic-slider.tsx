@@ -76,15 +76,6 @@ export function ComicSlider({ comics: initialComics, startSlug }: ComicSliderPro
     }
   }, [api, comics, startIndex]);
 
-  useEffect(() => {
-    const current = comics[index];
-    if (!current || typeof window === "undefined") return;
-    if (window.location.pathname.startsWith("/entertainment")) {
-      const next = `${window.location.pathname}${window.location.search}#${current.slug}`;
-      window.history.replaceState(null, "", next);
-    }
-  }, [comics, index]);
-
   if (!comics.length) {
     return (
       <p className="nyt-dek max-w-xl text-base text-muted-foreground">

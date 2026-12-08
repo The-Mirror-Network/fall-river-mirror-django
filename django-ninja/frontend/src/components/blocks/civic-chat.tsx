@@ -65,6 +65,8 @@ export function CivicChat() {
   const [gateError, setGateError] = useState("");
   const [emailInvalid, setEmailInvalid] = useState(false);
   const [sources, setSources] = useState<ChatSource[]>(["articles"]);
+  const [mailAsk, setMailAsk] = useState(false);
+  const [mailNote, setMailNote] = useState("");
 
   const current = activeChat(store);
   const messages = current.messages;
@@ -90,6 +92,36 @@ export function CivicChat() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (gate !== "open") return;
+    let cancelled = false;
+    fetch("/api/mailing-list/me", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { ask?: boolean } | null) => {
+        if (!cancelled && body?.ask) setMailAsk(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [gate]);
+
+  async function onMailingAnswer(yes: boolean) {
+    setMailNote("");
+    const response = await fetch("/api/mailing-list/answer", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ yes }),
+    });
+    if (!response.ok) {
+      setMailNote("That answer could not be saved.");
+      return;
+    }
+    setMailAsk(false);
+    setMailNote(yes ? "You're on the weekly list." : "");
+  }
 
   useEffect(() => {
     saveChatStore(store);
@@ -275,6 +307,28 @@ export function CivicChat() {
         ) : null}
         {gate === "open" ? (
           <>
+        {mailAsk ? (
+          <div className="border-b border-chrome px-3 py-3">
+            <p className="font-sans text-sm">Get the weekly email at this address?</p>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                className="hard-shadow h-10 px-3 font-sans text-xs font-semibold uppercase tracking-[0.14em]"
+                onClick={() => onMailingAnswer(true)}
+              >
+                Yes
+              </button>
+              <button
+                type="button"
+                className="h-10 border border-chrome px-3 font-sans text-xs font-semibold uppercase tracking-[0.14em]"
+                onClick={() => onMailingAnswer(false)}
+              >
+                No
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {mailNote ? <p className="px-3 pt-3 font-sans text-sm">{mailNote}</p> : null}
         <div className="civic-chat-toolbar shrink-0 px-3 py-3">
           <div className="flex items-center gap-2">
             <label htmlFor={selectId} className="sr-only">
