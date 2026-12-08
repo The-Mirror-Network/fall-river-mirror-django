@@ -58,8 +58,21 @@ class Extractor(str, Enum):
     GEMMA_NYE = "Gemma Nye"
 
 
+class ComicCreator(str, Enum):
+    """Comic creator personas. Values are the series display name.
+
+    New series get a member here and a line in
+    ``app.agent_kit.agents.comic_creators.COMIC_CREATOR_CLASSES``.
+    """
+
+    RATS_AND_CHICKENS = "Rats and Chickens"
+
+
 class ImageModel(str, Enum):
+    # Kept for historical Art.model rows and API clients that still send this
+    # value. OpenAI shut gpt-image-1 down on 2026-10-23; do not use as a default.
     GPT_IMAGE_1 = "gpt-image-1"
+    GPT_IMAGE_2_6_FLARE = "gpt-image-2.6-flare"
     GROK = "grok-imagine-image"
 
 
@@ -86,12 +99,16 @@ class TextLLMProvider(str, Enum):
 class GeminiModel(str, Enum):
     """Google Gemini model identifiers passed to ``google-genai`` SDK calls."""
 
-    # Preview / frontier (1M context, replaces thinking_budget with thinking_level)
-    GEMINI_3_PRO_PREVIEW = "gemini-3-pro-preview"
-    GEMINI_3_FLASH_PREVIEW = "gemini-3-flash-preview"
-    # Stable
+    # Stable Gemini 3.x — explicit CachedContent (caches.create) supported.
+    # 3.8 Flash is the most capable GA text model that still supports explicit
+    # context caching (Gemini 4 is GA but implicit-cache only).
+    GEMINI_3_8_FLASH = "gemini-3.8-flash"
     GEMINI_3_5_FLASH = "gemini-3.5-flash"
+    GEMINI_3_5_FLASH_LITE = "gemini-3.5-flash-lite"
     GEMINI_3_1_FLASH_LITE = "gemini-3.1-flash-lite"
+    # Preview
+    GEMINI_3_FLASH_PREVIEW = "gemini-3-flash-preview"
+    # Legacy 2.5 ids (2.5-pro/flash are deprecated and auto-route upstream)
     GEMINI_2_5_PRO = "gemini-2.5-pro"
     GEMINI_2_5_FLASH = "gemini-2.5-flash"
     GEMINI_2_5_FLASH_LITE = "gemini-2.5-flash-lite"
@@ -129,7 +146,7 @@ PROVIDER_TO_MODEL_ENUM: Dict["TextLLMProvider", type] = {
 # Default model per provider when the caller does not pass an explicit choice.
 # Picked for "best generally-capable model" per provider, not cheapest.
 DEFAULT_MODEL_FOR_PROVIDER: Dict["TextLLMProvider", Enum] = {
-    TextLLMProvider.GEMINI: GeminiModel.GEMINI_3_PRO_PREVIEW,
+    TextLLMProvider.GEMINI: GeminiModel.GEMINI_3_8_FLASH,
     TextLLMProvider.XAI: XaiModel.GROK_4_3,
     TextLLMProvider.ANTHROPIC: AnthropicModel.CLAUDE_SONNET_4_6,
 }

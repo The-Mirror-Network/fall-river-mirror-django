@@ -6,6 +6,7 @@ from app.django_environment import (
     resolve_django_environment,
     warn_invalid_django_environment,
 )
+from config.email_config import email_settings_from_env
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -64,6 +65,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {
     "default": {
@@ -209,14 +211,52 @@ if _trusted_proxy_count:
     except ValueError:
         pass
 
-# Email backend (console in dev, locmem in tests, configurable for prod)
-EMAIL_BACKEND = os.environ.get(
-    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
-)
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@fallrivermirror.com")
+# Email. SMTP when EMAIL_HOST, EMAIL_HOST_USER, and EMAIL_HOST_PASSWORD are set.
+# Otherwise one-time codes print in the API log. Tests force the locmem backend.
+_email = email_settings_from_env(os.environ)
+EMAIL_BACKEND = _email["EMAIL_BACKEND"]
+EMAIL_HOST = _email["EMAIL_HOST"]
+EMAIL_PORT = _email["EMAIL_PORT"]
+EMAIL_HOST_USER = _email["EMAIL_HOST_USER"]
+EMAIL_HOST_PASSWORD = _email["EMAIL_HOST_PASSWORD"]
+EMAIL_USE_TLS = _email["EMAIL_USE_TLS"]
+EMAIL_USE_SSL = _email["EMAIL_USE_SSL"]
+DEFAULT_FROM_EMAIL = _email["DEFAULT_FROM_EMAIL"]
+SERVER_EMAIL = _email["SERVER_EMAIL"]
 
 # Image cache TTL (seconds) for VERSIONED image URLs (?v= param).
 # Default: 1 year (31536000) for cache-busting versioned URLs.
 # Unversioned URLs always get short cache (300s) regardless of this setting.
 # Set to 0 in dev to disable long-lived caching for testing.
 IMAGE_CACHE_MAX_AGE = int(os.environ.get("IMAGE_CACHE_MAX_AGE", str(365 * 24 * 60 * 60)))
+
+# Public site origin (no trailing slash). Absolute comic preview URLs when set.
+DJANGO_PUBLIC_URL = (os.environ.get("DJANGO_PUBLIC_URL") or "").rstrip("/")
+
+# Comics HITL (optional; unset key means only staff session can call comic write APIs)
+COMICS_SERVICE_KEY = os.environ.get("COMICS_SERVICE_KEY", "")
+COMIC_PREVIEW_TOKEN_TTL_HOURS = int(os.environ.get("COMIC_PREVIEW_TOKEN_TTL_HOURS", "72"))
+COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-2.6-flare")
+
+# MCP Streamable HTTP (/mcp). Comma-separated hosts; never use *.
+# Defaults cover Tailscale MagicDNS + localhost (host and host:* forms added in code).
+MCP_ALLOWED_HOSTS = os.environ.get(
+    "MCP_ALLOWED_HOSTS",
+    "django-mirror-dev.ferret-boa.ts.net,django-mirror.ferret-boa.ts.net,localhost,127.0.0.1",
+)
+# Optional browser Origins for MCP; empty means Origin check only when header present.
+MCP_ALLOWED_ORIGINS = os.environ.get("MCP_ALLOWED_ORIGINS", "")
+
+# Storyline desk (off by default until enabled on dev).
+STORYLINE_DESK_ENABLED = os.environ.get("STORYLINE_DESK_ENABLED", "0") == "1"
+STORYLINE_DESK_PROVIDER = os.environ.get("STORYLINE_DESK_PROVIDER", "gemini")
+# Empty model → fall back to DEFAULT_MODEL_FOR_PROVIDER[GEMINI] at runtime
+# (follows whichever cache-capable Gemini default the extractor PR lands).
+STORYLINE_DESK_MODEL = os.environ.get("STORYLINE_DESK_MODEL", "").strip()
+STORYLINE_DESK_THINKING_LEVEL = os.environ.get("STORYLINE_DESK_THINKING_LEVEL", "low")
+STORYLINE_DORMANT_DAYS = int(os.environ.get("STORYLINE_DORMANT_DAYS", "30"))
+STORYLINE_T_FLOOR = float(os.environ.get("STORYLINE_T_FLOOR", "0.45"))
+STORYLINE_T_DUP = float(os.environ.get("STORYLINE_T_DUP", "0.95"))
+STORYLINE_K_STORYLINES = int(os.environ.get("STORYLINE_K_STORYLINES", "5"))
+STORYLINE_K_POOL = int(os.environ.get("STORYLINE_K_POOL", "5"))
+STORYLINE_CONFIDENCE_FLOOR = float(os.environ.get("STORYLINE_CONFIDENCE_FLOOR", "0.5"))

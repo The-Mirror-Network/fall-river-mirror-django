@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly Fall River Mirror mailing list (Thursday 8am Eastern)
+
+[Timer]
+OnCalendar=Thu *-*-* 08:00:00 America/New_York
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

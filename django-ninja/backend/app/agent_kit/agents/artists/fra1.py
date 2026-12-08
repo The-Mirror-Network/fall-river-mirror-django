@@ -34,7 +34,7 @@ class FRA1(BaseArtist):
         self,
         title: str,
         bullet_points: str = "",
-        model: str = "gpt-image-1",
+        model: str = "gpt-image-2.6-flare",
         snippet_provider: Optional[TextLLMProvider] = None,
         snippet_model: Optional[Enum] = None,
     ) -> Dict[str, Any]:

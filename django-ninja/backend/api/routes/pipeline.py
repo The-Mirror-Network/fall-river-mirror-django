@@ -38,7 +38,7 @@ def run_data_pipeline(
     artist: Artist = Artist.FRA1,
     extractor_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
     journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
-    image_model: Optional[ImageModel] = ImageModel.GPT_IMAGE_1,
+    image_model: Optional[ImageModel] = ImageModel.GPT_IMAGE_2_6_FLARE,
     snippet_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_FLASH,
     rebuild_site: bool = False,
     *,
@@ -100,7 +100,7 @@ def run_data_pipeline(
     except ValueError as e:
         raise HttpError(400, str(e))
     resolved_journalist_text_model = journalist_text_model
-    resolved_image_model = image_model or ImageModel.GPT_IMAGE_1
+    resolved_image_model = image_model or ImageModel.GPT_IMAGE_2_6_FLARE
 
     profiler = PipelineProfiler(
         pipeline_run_id=str(uuid.uuid4()),
