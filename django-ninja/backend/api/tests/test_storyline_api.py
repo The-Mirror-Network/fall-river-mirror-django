@@ -142,6 +142,48 @@ class StorylineReadApiTests(TestCase):
         self.storyline.refresh_from_db()
         self.assertEqual(self.storyline.status, Storyline.Status.RESOLVED)
 
+    def test_public_index_is_a_short_list(self):
+        response = self.client.get("/api/storylines/public")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "public, max-age=60")
+        row = next(
+            item
+            for item in response.json()["storylines"]
+            if item["id"] == self.storyline.pk
+        )
+        self.assertEqual(row["title"], "Pest fight")
+        self.assertEqual(row["question"], "Will pests be fixed?")
+        self.assertNotIn("anchors", row)
+        self.assertFalse(row["repeat"])
+
+    def test_repeated_titles_are_flagged(self):
+        from api.storylines import _mark_title_repeats
+
+        rows = _mark_title_repeats(
+            [
+                {"title": "Stafford Square Flood Mitigation Project"},
+                {"title": "Stafford Square Flood Mitigation Project Plan and Funding"},
+                {"title": "Establishment of Ad Hoc School Transportation Committee"},
+                {"title": "Creation of an Ad Hoc School Transportation Committee"},
+                {"title": "Gates of the City Monument"},
+            ]
+        )
+        self.assertTrue(rows[0]["repeat"])
+        self.assertTrue(rows[1]["repeat"])
+        self.assertTrue(rows[2]["repeat"])
+        self.assertTrue(rows[3]["repeat"])
+        self.assertFalse(rows[4]["repeat"])
+
+    def test_public_detail_by_slug(self):
+        response = self.client.get(f"/api/storylines/public/{self.storyline.slug}")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["title"], "Pest fight")
+        self.assertEqual(body["question"], "Will pests be fixed?")
+        self.assertGreaterEqual(len(body["filings"]), 1)
+        missing = self.client.get("/api/storylines/public/not-a-real-storyline")
+        self.assertEqual(missing.status_code, 404)
+
     def test_public_timeline_includes_sensitive(self):
         payload = public_timeline()
         ids = [s["id"] for s in payload["storylines"]]

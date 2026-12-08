@@ -3,11 +3,24 @@
 from __future__ import annotations
 
 from ninja import Router
+from ninja.errors import HttpError
 from ninja.responses import Response
 
-from api.storylines import public_timeline
+from api.storylines import public_detail, public_index, public_timeline
 
 router = Router(tags=["storylines-public"])
+
+
+@router.get(
+    "/storylines/public",
+    auth=None,
+    summary="Public storyline index",
+)
+def public_storyline_index(request):
+    """Titles for the homepage rail and the archive. Merged rows are omitted."""
+    response = Response(public_index())
+    response["Cache-Control"] = "public, max-age=60"
+    return response
 
 
 @router.get(
@@ -30,6 +43,21 @@ def public_storyline_timeline(
         date_to=to_raw,
         sensitivity=sensitivity,
     )
+    response = Response(payload)
+    response["Cache-Control"] = "public, max-age=60"
+    return response
+
+
+@router.get(
+    "/storylines/public/{slug}",
+    auth=None,
+    summary="One public storyline",
+)
+def public_storyline_detail(request, slug: str):
+    """Question, summary, and the meetings behind one storyline."""
+    payload = public_detail(slug)
+    if payload is None:
+        raise HttpError(404, "No storyline with that name.")
     response = Response(payload)
     response["Cache-Control"] = "public, max-age=60"
     return response

@@ -1,0 +1,199 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { EmptyState } from "@/components/blocks/empty-state";
+import { SectionBadge } from "@/components/blocks/section-badge";
+import { formatMeetingDateLong } from "@/lib/format";
+
+const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+
+type Filing = {
+  meeting_date: string | null;
+  committee: string;
+  headline: string;
+  text: string;
+  article_slug?: string | null;
+  article_title?: string | null;
+};
+
+type StorylineDetail = {
+  slug: string;
+  title: string;
+  question: string;
+  summary: string;
+  status: string;
+  last_anchor_date: string | null;
+  filings: Filing[];
+};
+
+export async function getStaticPaths() {
+  const base = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+  try {
+    const res = await fetch(`${base}/api/storylines/public`);
+    if (!res.ok) return [];
+    const body = await res.json();
+    return (body.storylines ?? []).map((row: { slug: string }) => ({
+      params: { slug: row.slug },
+    }));
+  } catch {
+    return [];
+  }
+}
+
+const { slug } = Astro.params;
+let storyline: StorylineDetail | null = null;
+let fetchError: string | null = null;
+
+try {
+  const res = await fetch(`${apiBase}/api/storylines/public/${slug}`);
+  if (!res.ok) {
+    fetchError = `API returned ${res.status}`;
+  } else {
+    storyline = await res.json();
+  }
+} catch (err) {
+  fetchError = err instanceof Error ? err.message : String(err);
+}
+
+const summary = (storyline?.summary ?? "").trim();
+const question = (storyline?.question ?? "").trim();
+const showSummary = summary.length > 0 && summary !== question;
+const dateLabel = storyline?.last_anchor_date
+  ? formatMeetingDateLong(storyline.last_anchor_date)
+  : "";
+
+type MeetingArticle = {
+  slug: string;
+  title: string;
+};
+
+type MeetingPost = {
+  date: string | null;
+  committee: string;
+  filings: Filing[];
+  articles: MeetingArticle[];
+};
+
+function articlesFor(filings: Filing[]): MeetingArticle[] {
+  const seen = new Set<string>();
+  const articles: MeetingArticle[] = [];
+  for (const filing of filings) {
+    const slug = (filing.article_slug ?? "").trim();
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    articles.push({ slug, title: (filing.article_title ?? "").trim() });
+  }
+  return articles;
+}
+
+function meetingPosts(filings: Filing[]): MeetingPost[] {
+  const posts: MeetingPost[] = [];
+  for (const filing of filings) {
+    const last = posts[posts.length - 1];
+    if (last && last.date === filing.meeting_date) {
+      last.filings.push(filing);
+      if (filing.committee && filing.committee !== last.committee) {
+        last.committee = "";
+      }
+      continue;
+    }
+    posts.push({
+      date: filing.meeting_date,
+      committee: filing.committee,
+      filings: [filing],
+      articles: [],
+    });
+  }
+  for (const post of posts) {
+    post.articles = articlesFor(post.filings);
+  }
+  return posts;
+}
+
+const posts = meetingPosts(storyline?.filings ?? []);
+---
+
+<Layout
+  title={storyline
+    ? `${storyline.title} — Fall River Mirror`
+    : "Storyline — Fall River Mirror"}
+  description={question || summary}
+>
+  {fetchError && <EmptyState error={fetchError} />}
+
+  {
+    storyline && (
+      <article class="max-w-3xl">
+        <SectionBadge href="/storylines/">Storylines</SectionBadge>
+        <h1 class="nyt-headline-page mt-3">{storyline.title}</h1>
+        {dateLabel || storyline.status === "resolved" ? (
+          <p class="mt-4 font-sans text-sm uppercase tracking-[0.12em] text-muted-foreground">
+            {dateLabel}
+            {storyline.status === "resolved"
+              ? `${dateLabel ? " · " : ""}Resolved`
+              : ""}
+          </p>
+        ) : null}
+        {question ? <p class="nyt-dek mt-4 text-lg">{question}</p> : null}
+        {showSummary ? (
+          <p class="mt-4 text-base leading-relaxed text-foreground">{summary}</p>
+        ) : null}
+        {posts.length > 0 ? (
+          <ol class="mt-10" aria-label="Meetings">
+            {posts.map((post, index) => {
+              const when = post.date
+                ? formatMeetingDateLong(post.date)
+                : "Undated";
+              const reply = index > 0;
+              return (
+                <li class:list={[reply ? "mt-8 border-l border-chrome pl-5" : ""]}>
+                  <p class="font-sans text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    {reply ? "Follow-up" : "Opened"}
+                    {" · "}
+                    {when}
+                    {post.committee ? ` · ${post.committee}` : ""}
+                  </p>
+                  <ol class="mt-2">
+                    {post.filings.map((filing) => {
+                      const body =
+                        filing.text.trim() &&
+                        filing.text.trim() !== filing.headline.trim()
+                          ? filing.text.trim()
+                          : "";
+                      return (
+                        <li class="border-t border-border py-4 first:border-t-0">
+                          {post.committee ? null : filing.committee ? (
+                            <p class="font-sans text-sm uppercase tracking-wide text-muted-foreground">
+                              {filing.committee}
+                            </p>
+                          ) : null}
+                          {filing.headline ? (
+                            <h2 class="mt-1 font-heading text-xl font-bold leading-snug">
+                              {filing.headline}
+                            </h2>
+                          ) : null}
+                          {body ? (
+                            <p class="mt-2 text-base leading-relaxed">{body}</p>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {post.articles.map((meetingArticle) => (
+                    <a
+                      href={`/articles/${meetingArticle.slug}/`}
+                      class="mt-2 inline-block font-sans text-sm font-semibold uppercase tracking-[0.14em] text-brand hover:text-foreground"
+                    >
+                      {meetingArticle.title
+                        ? `Read the meeting: ${meetingArticle.title}`
+                        : "Read the meeting"}
+                    </a>
+                  ))}
+                </li>
+              );
+            })}
+          </ol>
+        ) : null}
+      </article>
+    )
+  }
+</Layout>
