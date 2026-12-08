@@ -71,7 +71,7 @@ export function ArticleReader({ slug, onClose }: ArticleReaderProps) {
           <p className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             {article
               ? article.kind === "comic"
-                ? "Entertainment"
+                ? "Comic"
                 : deskLabel(article.category || article.committee || article.section)
               : "Article"}
           </p>
