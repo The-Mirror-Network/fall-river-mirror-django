@@ -75,7 +75,7 @@ def test_cast_hook_absent_and_present(tmp_path):
 
 def test_prompt_files_exist_and_literal_replace():
     creator = RatsAndChickensCreator()
-    for step in ("storyline", "script", "revise", "legacy_script"):
+    for step in ("storyline", "script", "revise"):
         assert creator.get_system_instruction(step)
         assert creator.get_user_prompt_template(step)
     # Literal replace must not choke on braces in values.

@@ -82,26 +82,6 @@ def test_build_strip_from_anchors_runs_extract_then_write():
     assert draft.meta["source"] == "anchors"
 
 
-def test_write_strip_parses_panel_json():
-    payload = (
-        '{"title": "Night Hearing", "panels": ['
-        '{"speaker": "Old Rooster", "dialog": "The rats tabled the sun.", '
-        '"bubble": "thought", "scene": "Dark backyard with tiny gavels."}'
-        "]}"
-    )
-    with patch(
-        "app.agent_kit.agents.comic_creators.base_comic_creator.LLMTextQuery"
-    ) as mock_llm:
-        mock_llm.return_value.get_raw_response.return_value = payload
-        strip = WaltMedeiros().write_strip(["Neighbors fought a tax hike."])
-    assert strip.title == "Night Hearing"
-    assert strip.panels[0].dialog == "The rats tabled the sun."
-    assert strip.panels[0].bubble == "thought"
-    system = mock_llm.return_value.get_raw_response.call_args.args[0]
-    assert STRIP_NAME in system
-    assert "4-panel" in system.lower() or "panels" in system.lower()
-
-
 def test_write_strip_from_plan_uses_storyline():
     payload = (
         '{"title": "Clothesline Charter", "panels": ['

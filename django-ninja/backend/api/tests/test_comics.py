@@ -161,7 +161,13 @@ class RatsAndChickensEndpointTests(TestCase):
     )
     def test_post_writes_run_not_article(self, _mock_draft):
         self.client.force_login(self.staff)
-        with patch("api.comics.recent_anchor_lines", return_value=["[08-19-2026] Budget fight"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "budget-fight"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "[08-19-2026] Budget fight"],
+        ):
             response = self.client.post(
                 "/api/comics",
                 data={"no_image": True},
@@ -182,7 +188,13 @@ class RatsAndChickensEndpointTests(TestCase):
         return_value=_sample_draft(),
     )
     def test_post_accepts_service_key(self, _mock_draft):
-        with patch("api.comics.recent_anchor_lines", return_value=["[08-19-2026] Budget fight"]):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "budget-fight"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "[08-19-2026] Budget fight"],
+        ):
             response = self.client.post(
                 "/api/comics",
                 data={"no_image": True},
@@ -252,7 +264,10 @@ class CaptionHtmlTests(TestCase):
 
     def test_alias_still_works(self):
         self.client.force_login(self.staff)
-        with patch("api.comics.recent_anchor_lines", side_effect=ComicPublishError("No anchors")):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            side_effect=ComicPublishError("No eligible open storyline"),
+        ):
             response = self.client.post(
                 "/api/comics/rats-and-chickens",
                 data={"no_image": True},
@@ -260,11 +275,11 @@ class CaptionHtmlTests(TestCase):
             )
         self.assertEqual(response.status_code, 400)
 
-    def test_missing_source_is_404(self):
+    def test_missing_storyline_is_404(self):
         self.client.force_login(self.staff)
         response = self.client.post(
             "/api/comics",
-            data={"from_id": 999999, "no_image": True},
+            data={"storyline_id": 999999, "no_image": True},
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 404)

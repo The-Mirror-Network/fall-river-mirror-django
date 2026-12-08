@@ -275,7 +275,13 @@ class McpComicsHTTPTests(TransactionTestCase):
                 with patch(
                     "app.agent_kit.agents.comic_creators.rats_and_chickens_creator.RatsAndChickensCreator.draft",
                     return_value=_draft(),
-                ), patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+                ), patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
                     created = _tool_payload(
                         await client.call_tool(
                             "create_comic",
@@ -346,7 +352,13 @@ class McpComicsHTTPTests(TransactionTestCase):
                 with patch(
                     "app.agent_kit.agents.comic_creators.rats_and_chickens_creator.RatsAndChickensCreator.draft",
                     return_value=_draft(),
-                ), patch("api.comics.recent_anchor_lines", return_value=["anchor"]):
+                ), patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "test-storyline"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "anchor"],
+        ):
                     created2 = _tool_payload(
                         await client.call_tool("create_comic", {"no_image": True})
                     )

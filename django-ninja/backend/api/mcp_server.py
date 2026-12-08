@@ -32,15 +32,19 @@ from api.models.api_client_token import (
     SCOPE_COMICS_PUBLISH,
     SCOPE_COMICS_READ,
     SCOPE_COMICS_REVIEW,
+    SCOPE_STORYLINES_MANAGE,
+    SCOPE_STORYLINES_READ,
 )
 
 logger = logging.getLogger(__name__)
 
 INSTRUCTIONS = (
-    "This is the Fall River Mirror editorial MCP. First tools are comics. "
-    "create_comic spends OpenAI credits (gpt-image-2.6-flare panels) and stops at "
-    "in_review (or draft if no_image); it never publishes. publish_run exists "
-    "only for tokens with comics:publish, which Alfred should not have. "
+    "This is the Fall River Mirror editorial MCP. Tools cover comics and storylines. "
+    "create_comic builds a strip from one desk storyline (or the most recent open "
+    "storyline) and spends OpenAI credits (gpt-image-2.6-flare panels) unless "
+    "no_image; it stops at in_review (or draft if no_image) and never publishes. "
+    "publish_run exists only for tokens with comics:publish, which Alfred should "
+    "not have. Alfred's token gets storylines:read so he can browse storylines. "
     "Preview URLs are secret, expire (default 72 hours), and should be sent to "
     "Ronald rather than posted publicly. The dev host is tailnet-only."
 )
@@ -53,6 +57,17 @@ TOOL_SCOPES: dict[str, str] = {
     "approve_run": SCOPE_COMICS_REVIEW,
     "reject_run": SCOPE_COMICS_REVIEW,
     "publish_run": SCOPE_COMICS_PUBLISH,
+    "list_storylines": SCOPE_STORYLINES_READ,
+    "get_storyline": SCOPE_STORYLINES_READ,
+    "get_storyline_timeline": SCOPE_STORYLINES_READ,
+    "set_storyline_status": SCOPE_STORYLINES_MANAGE,
+    "merge_storylines": SCOPE_STORYLINES_MANAGE,
+    "split_storyline": SCOPE_STORYLINES_MANAGE,
+    "link_storylines": SCOPE_STORYLINES_MANAGE,
+    "retag_storyline": SCOPE_STORYLINES_MANAGE,
+    "attach_storyline_anchors": SCOPE_STORYLINES_MANAGE,
+    "detach_storyline_anchor": SCOPE_STORYLINES_MANAGE,
+    "create_storyline": SCOPE_STORYLINES_MANAGE,
 }
 
 
@@ -310,9 +325,10 @@ def get_comic_run(ctx: Context, run_id: int) -> dict:
 @mcp.tool(
     name="create_comic",
     description=(
-        "Create a new comic strip for a series (default rats-and-chickens) from recent "
-        "city anchors, or from one news article if from_id or from_slug is set. Drawing "
-        "panels calls OpenAI (gpt-image-2.6-flare) and spends credits; set no_image=true for a "
+        "Create a new comic strip for a series (default rats-and-chickens) from one "
+        "desk storyline. Pass storyline_id, or omit it to pick the most recent open "
+        "storyline that is not on the comic sensitivity skip list. Drawing panels "
+        "calls OpenAI (gpt-image-2.6-flare) and spends credits; set no_image=true for a "
         "faster text-only draft. The run is left in_review (or draft if no_image) and "
         "is not published. Confirm with Ronald before creating a drawn strip."
     ),
@@ -320,8 +336,8 @@ def get_comic_run(ctx: Context, run_id: int) -> dict:
 def create_comic(
     ctx: Context,
     series: str = "rats-and-chickens",
-    from_id: int | None = None,
-    from_slug: str | None = None,
+    storyline_id: int | None = None,
+    allow_sensitive: bool = False,
     no_image: bool = False,
 ) -> dict:
     close_old_connections()
@@ -332,8 +348,8 @@ def create_comic(
         try:
             run = create_run(
                 series,
-                from_id=from_id,
-                from_slug=from_slug,
+                storyline_id=storyline_id,
+                allow_sensitive=allow_sensitive,
                 draw=not no_image,
             )
             result = run_to_api_dict(run, base_url=base)
@@ -478,6 +494,295 @@ def publish_run_tool(ctx: Context, run_id: int) -> dict:
                 error=str(exc),
             )
             raise MCPError(code=exc.status, message=_map_publish_error(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(
+    name="list_storylines",
+    description="List storylines (id, title, question, status, tags, dates).",
+)
+def list_storylines_tool(
+    ctx: Context,
+    status: str | None = None,
+    sensitivity_exclude: str | None = None,
+    since: str | None = None,
+    limit: int = 50,
+) -> list:
+    close_old_connections()
+    try:
+        _require_tool_scope(ctx, SCOPE_STORYLINES_READ)
+        from api.storylines import list_storylines
+
+        sensitivity = None
+        if sensitivity_exclude:
+            sensitivity = f"exclude:{sensitivity_exclude}"
+        return list_storylines(
+            status=status,
+            sensitivity=sensitivity,
+            since=since,
+            limit=limit,
+        )
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(
+    name="get_storyline",
+    description="Get one storyline by id, including cast, summary, and chapters.",
+)
+def get_storyline_tool(ctx: Context, storyline_id: int) -> dict:
+    close_old_connections()
+    try:
+        _require_tool_scope(ctx, SCOPE_STORYLINES_READ)
+        from api.storylines import StorylineError, get_storyline
+
+        try:
+            return get_storyline(storyline_id)
+        except StorylineError as exc:
+            raise MCPError(code=exc.status, message=str(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(
+    name="get_storyline_timeline",
+    description="Get the dated anchor trail, chapters, and events for a storyline.",
+)
+def get_storyline_timeline_tool(
+    ctx: Context, storyline_id: int, include_linked: bool = True
+) -> dict:
+    close_old_connections()
+    try:
+        _require_tool_scope(ctx, SCOPE_STORYLINES_READ)
+        from api.storylines import StorylineError, get_storyline_timeline
+
+        try:
+            return get_storyline_timeline(
+                storyline_id, include_linked=include_linked
+            )
+        except StorylineError as exc:
+            raise MCPError(code=exc.status, message=str(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(name="set_storyline_status", description="Open, resolve, or mark a storyline dormant.")
+def set_storyline_status_tool(
+    ctx: Context, storyline_id: int, status: str, reason: str
+) -> dict:
+    close_old_connections()
+    principal = None
+    try:
+        principal = _require_tool_scope(ctx, SCOPE_STORYLINES_MANAGE)
+        from api.storylines import StorylineError, set_storyline_status
+
+        try:
+            result = set_storyline_status(
+                storyline_id,
+                status=status,
+                reason=reason,
+                actor=principal.actor_label,
+            )
+            _audit_tool(
+                ctx,
+                principal=principal,
+                action="set_storyline_status",
+                object_id=storyline_id,
+            )
+            return result
+        except StorylineError as exc:
+            _audit_tool(
+                ctx,
+                principal=principal,
+                action="set_storyline_status",
+                object_id=storyline_id,
+                success=False,
+                status=exc.status,
+                error=str(exc),
+            )
+            raise MCPError(code=exc.status, message=str(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(name="merge_storylines", description="Merge storylines into a survivor.")
+def merge_storylines_tool(
+    ctx: Context, survivor_id: int, merged_ids: list[int], reason: str
+) -> dict:
+    close_old_connections()
+    principal = None
+    try:
+        principal = _require_tool_scope(ctx, SCOPE_STORYLINES_MANAGE)
+        from api.storylines import StorylineError, merge_storylines_api
+
+        try:
+            result = merge_storylines_api(
+                survivor_id=survivor_id,
+                merged_ids=merged_ids,
+                reason=reason,
+                actor=principal.actor_label,
+            )
+            _audit_tool(
+                ctx,
+                principal=principal,
+                action="merge_storylines",
+                object_id=survivor_id,
+            )
+            return result
+        except StorylineError as exc:
+            raise MCPError(code=exc.status, message=str(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(name="split_storyline", description="Split anchors off into a new storyline.")
+def split_storyline_tool(
+    ctx: Context,
+    storyline_id: int,
+    anchor_ids: list[int],
+    title: str,
+    question: str,
+    reason: str,
+) -> dict:
+    close_old_connections()
+    principal = None
+    try:
+        principal = _require_tool_scope(ctx, SCOPE_STORYLINES_MANAGE)
+        from api.storylines import StorylineError, split_storyline_api
+
+        try:
+            return split_storyline_api(
+                storyline_id,
+                anchor_ids=anchor_ids,
+                title=title,
+                question=question,
+                reason=reason,
+                actor=principal.actor_label,
+            )
+        except StorylineError as exc:
+            raise MCPError(code=exc.status, message=str(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(name="link_storylines", description="Link two storylines (parent_child/split/merge).")
+def link_storylines_tool(
+    ctx: Context, storyline_id: int, to_id: int, kind: str, reason: str
+) -> dict:
+    close_old_connections()
+    principal = None
+    try:
+        principal = _require_tool_scope(ctx, SCOPE_STORYLINES_MANAGE)
+        from api.storylines import StorylineError, link_storylines_api
+
+        try:
+            return link_storylines_api(
+                storyline_id,
+                to_id=to_id,
+                kind=kind,
+                reason=reason,
+                actor=principal.actor_label,
+            )
+        except StorylineError as exc:
+            raise MCPError(code=exc.status, message=str(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(name="retag_storyline", description="Replace sensitivity tags on a storyline.")
+def retag_storyline_tool(
+    ctx: Context, storyline_id: int, sensitivity_tags: list[str], reason: str
+) -> dict:
+    close_old_connections()
+    principal = None
+    try:
+        principal = _require_tool_scope(ctx, SCOPE_STORYLINES_MANAGE)
+        from api.storylines import StorylineError, retag_storyline
+
+        try:
+            return retag_storyline(
+                storyline_id,
+                sensitivity_tags=sensitivity_tags,
+                reason=reason,
+                actor=principal.actor_label,
+            )
+        except StorylineError as exc:
+            raise MCPError(code=exc.status, message=str(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(name="attach_storyline_anchors", description="Attach anchors to a storyline.")
+def attach_storyline_anchors_tool(
+    ctx: Context,
+    storyline_id: int,
+    anchor_ids: list[int],
+    reason: str,
+    chapter: int | None = None,
+) -> dict:
+    close_old_connections()
+    principal = None
+    try:
+        principal = _require_tool_scope(ctx, SCOPE_STORYLINES_MANAGE)
+        from api.storylines import StorylineError, attach_anchors_api
+
+        try:
+            return attach_anchors_api(
+                storyline_id,
+                anchor_ids=anchor_ids,
+                chapter=chapter,
+                reason=reason,
+                actor=principal.actor_label,
+            )
+        except StorylineError as exc:
+            raise MCPError(code=exc.status, message=str(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(name="detach_storyline_anchor", description="Detach one anchor from a storyline.")
+def detach_storyline_anchor_tool(
+    ctx: Context, storyline_id: int, anchor_id: int, reason: str
+) -> dict:
+    close_old_connections()
+    principal = None
+    try:
+        principal = _require_tool_scope(ctx, SCOPE_STORYLINES_MANAGE)
+        from api.storylines import StorylineError, detach_anchor_api
+
+        try:
+            return detach_anchor_api(
+                storyline_id,
+                anchor_id,
+                reason=reason,
+                actor=principal.actor_label,
+            )
+        except StorylineError as exc:
+            raise MCPError(code=exc.status, message=str(exc)) from exc
+    finally:
+        close_old_connections()
+
+
+@mcp.tool(name="create_storyline", description="Manually open a storyline from anchors.")
+def create_storyline_tool(
+    ctx: Context, anchor_ids: list[int], title: str, question: str
+) -> dict:
+    close_old_connections()
+    principal = None
+    try:
+        principal = _require_tool_scope(ctx, SCOPE_STORYLINES_MANAGE)
+        from api.storylines import StorylineError, create_storyline_api
+
+        try:
+            return create_storyline_api(
+                anchor_ids=anchor_ids,
+                title=title,
+                question=question,
+                actor=principal.actor_label,
+            )
+        except StorylineError as exc:
+            raise MCPError(code=exc.status, message=str(exc)) from exc
     finally:
         close_old_connections()
 

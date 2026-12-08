@@ -16,6 +16,7 @@ from api.admin_site import EmailOrUsernameAdminSite
 from api.models import (
     AgendaChunk,
     Anchor,
+    AnchorStorylineState,
     ApiClientToken,
     ApiClientTokenAudit,
     Art,
@@ -32,6 +33,12 @@ from api.models import (
     PipelineDebugLogArchive,
     SocialIdentity,
     SpellingCorrection,
+    Storyline,
+    StorylineAnchor,
+    StorylineChapter,
+    StorylineDeskRun,
+    StorylineEvent,
+    StorylineLink,
     Tone,
     Transcript,
     TranscriptChunk,
@@ -947,5 +954,235 @@ class ApiClientTokenAuditAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class StorylineAnchorInline(admin.TabularInline):
+    model = StorylineAnchor
+    extra = 0
+    fields = (
+        "anchor",
+        "chapter_number",
+        "meeting_date",
+        "relation",
+        "is_active",
+        "attached_by",
+        "confidence",
+        "duplicate_of",
+        "note",
+    )
+    raw_id_fields = ("anchor", "duplicate_of")
+    show_change_link = True
+
+
+class StorylineChapterInline(admin.TabularInline):
+    model = StorylineChapter
+    extra = 0
+    fields = (
+        "number",
+        "title",
+        "opened_on",
+        "closed_on",
+        "opening_reason",
+        "closing_reason",
+    )
+
+
+class StorylineLinkInline(admin.TabularInline):
+    model = StorylineLink
+    fk_name = "from_storyline"
+    extra = 0
+    fields = ("to_storyline", "kind", "reason", "created_by", "created_at")
+    readonly_fields = ("created_at",)
+    raw_id_fields = ("to_storyline",)
+
+
+class StorylineEventInline(admin.TabularInline):
+    model = StorylineEvent
+    fk_name = "storyline"
+    extra = 0
+    fields = (
+        "kind",
+        "chapter_number",
+        "anchor",
+        "related_storyline",
+        "reason",
+        "actor",
+        "created_at",
+    )
+    readonly_fields = fields
+    can_delete = False
+    max_num = 0
+    raw_id_fields = ("anchor", "related_storyline")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Storyline)
+class StorylineAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "title",
+        "status",
+        "current_chapter",
+        "last_anchor_date",
+        "sensitivity_tags",
+        "created_by",
+        "updated_at",
+    )
+    list_filter = ("status", "created_by", "last_anchor_date")
+    search_fields = ("title", "question", "summary", "slug")
+    ordering = ("-last_anchor_date", "-id")
+    readonly_fields = ("created_at", "updated_at", "centroid_embedding", "summary_embedding")
+    raw_id_fields = ("merged_into",)
+    inlines = (
+        StorylineAnchorInline,
+        StorylineChapterInline,
+        StorylineLinkInline,
+        StorylineEventInline,
+    )
+    actions = (
+        "mark_open",
+        "mark_resolved",
+        "mark_dormant",
+        "recompute_centroid_action",
+    )
+
+    @admin.action(description="Mark open")
+    def mark_open(self, request, queryset):
+        from app.agent_kit.agents.storyline_desk.lifecycle import set_status
+
+        for storyline in queryset:
+            set_status(
+                storyline,
+                Storyline.Status.OPEN,
+                reason="Marked open in admin",
+                actor=f"manual:{request.user}",
+                new_chapter=storyline.status == Storyline.Status.RESOLVED,
+            )
+        self.message_user(request, f"Marked {queryset.count()} storyline(s) open.")
+
+    @admin.action(description="Mark resolved")
+    def mark_resolved(self, request, queryset):
+        from app.agent_kit.agents.storyline_desk.lifecycle import set_status
+
+        for storyline in queryset:
+            set_status(
+                storyline,
+                Storyline.Status.RESOLVED,
+                reason="Marked resolved in admin",
+                actor=f"manual:{request.user}",
+            )
+        self.message_user(request, f"Marked {queryset.count()} storyline(s) resolved.")
+
+    @admin.action(description="Mark dormant")
+    def mark_dormant(self, request, queryset):
+        from app.agent_kit.agents.storyline_desk.lifecycle import set_status
+
+        for storyline in queryset:
+            set_status(
+                storyline,
+                Storyline.Status.DORMANT,
+                reason="Marked dormant in admin",
+                actor=f"manual:{request.user}",
+            )
+        self.message_user(request, f"Marked {queryset.count()} storyline(s) dormant.")
+
+    @admin.action(description="Recompute centroid")
+    def recompute_centroid_action(self, request, queryset):
+        from app.agent_kit.agents.storyline_desk.lifecycle import recompute_centroid
+
+        for storyline in queryset:
+            recompute_centroid(storyline)
+        self.message_user(request, f"Recomputed centroid for {queryset.count()} storyline(s).")
+
+
+@admin.register(AnchorStorylineState)
+class AnchorStorylineStateAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "anchor",
+        "state",
+        "best_similarity",
+        "processed_at",
+        "desk_run",
+    )
+    list_filter = ("state",)
+    search_fields = ("anchor__anchor_headline", "anchor__anchor_text", "note")
+    raw_id_fields = ("anchor", "desk_run")
+    actions = ("dismiss_selected", "start_storyline_from_selected")
+
+    @admin.action(description="Dismiss selected candidates")
+    def dismiss_selected(self, request, queryset):
+        from app.agent_kit.agents.storyline_desk.lifecycle import log_event
+
+        updated = 0
+        for row in queryset:
+            row.state = AnchorStorylineState.State.DISMISSED
+            row.processed_at = timezone.now()
+            row.note = (row.note or "") + " | dismissed in admin"
+            row.save(update_fields=["state", "processed_at", "note"])
+            updated += 1
+        self.message_user(request, f"Dismissed {updated} anchor state(s).")
+
+    @admin.action(description="Start storyline from selected candidates")
+    def start_storyline_from_selected(self, request, queryset):
+        from api.storylines import create_storyline_api
+
+        rows = list(queryset.select_related("anchor"))
+        if len(rows) < 1:
+            self.message_user(request, "Select at least one candidate.", level=messages.ERROR)
+            return
+        anchor_ids = [row.anchor_id for row in rows]
+        first = rows[0].anchor
+        title = (first.anchor_headline or "Manual storyline")[:80]
+        question = f"What is happening with: {title}?"
+        result = create_storyline_api(
+            anchor_ids=anchor_ids,
+            title=title,
+            question=question,
+            actor=f"manual:{request.user}",
+        )
+        self.message_user(
+            request,
+            f"Created storyline {result['id']}: {result['title']}",
+        )
+
+
+@admin.register(StorylineDeskRun)
+class StorylineDeskRunAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "trigger",
+        "status",
+        "anchors_considered",
+        "anchors_processed",
+        "llm_calls",
+        "input_tokens",
+        "output_tokens",
+        "started_at",
+        "finished_at",
+    )
+    list_filter = ("trigger", "status")
+    ordering = ("-started_at",)
+    readonly_fields = (
+        "trigger",
+        "youtube_ids",
+        "anchors_considered",
+        "anchors_processed",
+        "llm_calls",
+        "input_tokens",
+        "output_tokens",
+        "thinking_tokens",
+        "embedding_calls",
+        "status",
+        "error",
+        "report",
+        "started_at",
+        "finished_at",
+    )
+
+    def has_add_permission(self, request):
         return False
 

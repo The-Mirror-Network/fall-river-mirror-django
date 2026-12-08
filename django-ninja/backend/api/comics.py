@@ -10,7 +10,6 @@ import base64
 import hashlib
 import hmac
 import secrets
-from datetime import timedelta
 from html import escape
 import re
 from typing import Sequence
@@ -82,14 +81,6 @@ def unique_comic_slug(title: str) -> str:
 
 def _plain(text: str) -> str:
     return _WS_RE.sub(" ", _TAG_RE.sub(" ", text or "")).strip()
-
-
-def _event_line(article) -> str:
-    title = (article.title or "").strip()
-    detail = _plain(article.bullet_points) or _plain(article.content)
-    if detail:
-        return f"{title} — {detail[:280]}"
-    return title
 
 
 _DIALOG_LINE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9' .-]{0,30}):\s*(.+)$")
@@ -184,39 +175,6 @@ def recent_anchor_lines(*, days: int = 7, limit: int = 48) -> list[str]:
             f"No usable anchors from the {len(meeting_dates)} most recent meeting days."
         )
     return lines
-
-
-def week_event_lines(*, from_id: int | None = None, from_slug: str | None = None) -> list[str]:
-    from api.models import Article
-
-    if from_id or from_slug:
-        if from_id:
-            source = Article.objects.filter(pk=from_id).select_related("article_type").first()
-            if source is None:
-                raise ComicPublishError(f"No article with id {from_id}", status=404)
-        else:
-            source = (
-                Article.objects.filter(slug=(from_slug or "").strip())
-                .select_related("article_type")
-                .first()
-            )
-            if source is None:
-                raise ComicPublishError(f"No article with slug {from_slug}", status=404)
-        line = _event_line(source)
-        if not line:
-            raise ComicPublishError("Source article has no title.")
-        return [line]
-    start = timezone.now() - timedelta(days=7)
-    rows = (
-        Article.objects.exclude(comic_q())
-        .filter(published_at__gte=start)
-        .exclude(title="")
-        .order_by("-published_at")[:12]
-    )
-    events = [_event_line(row) for row in rows if _event_line(row)]
-    if not events:
-        raise ComicPublishError("No news from the past week to riff on.")
-    return events
 
 
 def comic_panels_for(article) -> list[dict] | None:
@@ -504,35 +462,36 @@ def _require_status(run, allowed: set[str], action: str) -> None:
 def create_run(
     series_slug: str = DEFAULT_SERIES_SLUG,
     *,
-    from_id: int | None = None,
-    from_slug: str | None = None,
+    storyline_id: int | None = None,
+    allow_sensitive: bool = False,
     draw: bool = False,
 ):
-    """Create a comic run (script). Optionally draw panels. Never publishes."""
+    """Create a comic run from one desk storyline. Optionally draw panels. Never publishes."""
     from api.models import ComicRun
+    from api.storylines import (
+        StorylineError,
+        pick_recent_open_storyline_for_comic,
+        storyline_anchor_lines,
+    )
     from app.agent_kit.agents.comic_creators import ComicGenerationError, get_comic_creator
 
     series = _get_series(series_slug)
     creator = get_comic_creator(series.slug)
     try:
-        if from_id or from_slug:
-            events = week_event_lines(from_id=from_id, from_slug=from_slug)
-            draft = creator.draft_from_article(
-                events, from_id=from_id, from_slug=from_slug
-            )
-            source = ComicRun.Source.ARTICLE
-            source_meta = {
-                "from_id": from_id,
-                "from_slug": from_slug,
-                "events": list(draft.meta.get("events") or events),
-            }
-        else:
-            anchors = recent_anchor_lines(days=7)
-            draft = creator.draft(anchors)
-            source = ComicRun.Source.ANCHORS
-            source_meta = {
-                "anchor_line_count": draft.meta.get("anchor_line_count") or len(anchors),
-            }
+        storyline = pick_recent_open_storyline_for_comic(
+            storyline_id=storyline_id,
+            allow_sensitive=allow_sensitive,
+        )
+        lines = storyline_anchor_lines(storyline)
+        draft = creator.draft(lines)
+        source = ComicRun.Source.ANCHORS
+        source_meta = {
+            "storyline_id": storyline.pk,
+            "storyline_slug": storyline.slug,
+            "anchor_line_count": draft.meta.get("anchor_line_count") or len(lines),
+        }
+    except StorylineError as exc:
+        raise ComicPublishError(str(exc), status=exc.status) from exc
     except ComicGenerationError as exc:
         raise ComicPublishError(str(exc), status=503) from exc
     except ComicPublishError:
@@ -966,8 +925,8 @@ def art_is_unpublished_comic_preview(art) -> bool:
 
 def publish_rats_and_chickens(
     *,
-    from_id: int | None = None,
-    from_slug: str | None = None,
+    storyline_id: int | None = None,
+    allow_sensitive: bool = False,
     no_image: bool = False,
 ) -> dict:
     """Create a Rats and Chickens run and optionally draw it.
@@ -977,8 +936,8 @@ def publish_rats_and_chickens(
     """
     run = create_run(
         DEFAULT_SERIES_SLUG,
-        from_id=from_id,
-        from_slug=from_slug,
+        storyline_id=storyline_id,
+        allow_sensitive=allow_sensitive,
         draw=not no_image,
     )
     return run_to_api_dict(run)

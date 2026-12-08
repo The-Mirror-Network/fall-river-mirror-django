@@ -14,17 +14,31 @@ SCOPE_COMICS_READ = "comics:read"
 SCOPE_COMICS_CREATE = "comics:create"
 SCOPE_COMICS_REVIEW = "comics:review"
 SCOPE_COMICS_PUBLISH = "comics:publish"
+SCOPE_STORYLINES_READ = "storylines:read"
+SCOPE_STORYLINES_MANAGE = "storylines:manage"
 
 SCOPE_CATALOG: tuple[tuple[str, str], ...] = (
     (SCOPE_COMICS_READ, "Comics read (list/get series and runs)"),
     (SCOPE_COMICS_CREATE, "Comics create (OpenAI spend)"),
     (SCOPE_COMICS_REVIEW, "Comics review (approve/reject/revise/draw)"),
     (SCOPE_COMICS_PUBLISH, "Comics publish (public article)"),
+    (SCOPE_STORYLINES_READ, "Storylines read (list/get storylines and timelines)"),
+    (SCOPE_STORYLINES_MANAGE, "Storylines manage (manual override writes)"),
 )
 
 KNOWN_SCOPES = frozenset(scope for scope, _label in SCOPE_CATALOG)
 DEFAULT_TOKEN_SCOPES = [SCOPE_COMICS_READ, SCOPE_COMICS_CREATE, SCOPE_COMICS_REVIEW]
-ALL_COMICS_SCOPES = frozenset(KNOWN_SCOPES)
+ALL_COMICS_SCOPES = frozenset(
+    {
+        SCOPE_COMICS_READ,
+        SCOPE_COMICS_CREATE,
+        SCOPE_COMICS_REVIEW,
+        SCOPE_COMICS_PUBLISH,
+    }
+)
+ALL_STORYLINES_SCOPES = frozenset(
+    {SCOPE_STORYLINES_READ, SCOPE_STORYLINES_MANAGE}
+)
 
 TOKEN_PREFIX_MARKER = "frm_"
 TOKEN_PREFIX_DISPLAY_LEN = 12  # includes "frm_"

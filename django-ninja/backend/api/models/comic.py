@@ -123,7 +123,10 @@ class ComicRunPanel(models.Model):
         verbose_name = "comic run panel"
         verbose_name_plural = "comic run panels"
         indexes = [
-            models.Index(fields=["run", "panel_index", "is_selected"]),
+            models.Index(
+                fields=["run", "panel_index", "is_selected"],
+                name="comic_run_p_run_id_7f8a2c_idx",
+            ),
         ]
 
     def __str__(self) -> str:
