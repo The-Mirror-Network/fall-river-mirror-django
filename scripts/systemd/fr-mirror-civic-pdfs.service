@@ -1,0 +1,7 @@
+[Unit]
+Description=FR Mirror weekly City Council agendas and minutes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/curl -sf -X POST "http://127.0.0.1:8005/api/documents/sync"
+TimeoutStartSec=2min

@@ -32,36 +32,6 @@ class RatsAndChickensCreator(BaseComicCreator):
         lines = source.get("lines") or source.get("anchors") or source.get("events") or []
         return [str(line).strip() for line in lines if str(line or "").strip()]
 
-    def draft_from_article(
-        self,
-        events: list[str],
-        *,
-        from_id: int | None = None,
-        from_slug: str | None = None,
-    ) -> ComicDraft:
-        """Legacy single-article path (LEGACY_WRITE_SYSTEM)."""
-        lines = [line.strip() for line in events if (line or "").strip()]
-        if not lines:
-            raise ComicGenerationError(
-                f"{self.SERIES_NAME} needs at least one event from the week."
-            )
-        raw = self._llm_raw(
-            self.get_system_instruction("legacy_script"),
-            self._render_user_prompt("legacy_script", events="\n- ".join(lines)),
-        )
-        strip = self._parse_strip(str(raw))
-        if strip is None:
-            raise ComicGenerationError(
-                f"{self.SERIES_NAME} writer did not return a usable strip."
-            )
-        meta: dict[str, object] = {
-            "source": "article",
-            "from_id": from_id,
-            "from_slug": from_slug,
-            "events": lines,
-        }
-        return ComicDraft(strip=strip, meta=meta)
-
     def write_script(self, plan, *, feedback: str | None = None, previous: ComicStrip | None = None):
         """Rats and Chickens keeps the base script path (thought balloon, 80-char dialog)."""
         return super().write_script(plan, feedback=feedback, previous=previous)

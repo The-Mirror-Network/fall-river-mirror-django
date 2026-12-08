@@ -2,32 +2,45 @@
 
 from __future__ import annotations
 
-import secrets
 from typing import Any, Optional
 
-from django.conf import settings
 from django.http import HttpRequest
 from ninja.errors import HttpError
 from ninja.security.base import AuthBase
 
+from api.client_auth import resolve_http_principal, require_scopes, write_audit
+
 
 class ComicsAuth(AuthBase):
-    """Staff session or ``X-Comics-Service-Key`` (either credential is enough)."""
+    """Bearer ApiClientToken, ``X-Comics-Service-Key``, or staff session.
 
-    openapi_type: str = "apiKey"
-    openapi_in: str = "header"
-    openapi_name: str = "X-Comics-Service-Key"
+    OpenAPI documents the Bearer scheme; the service-key header remains
+    accepted and is described on each route.
+    """
+
+    openapi_type: str = "http"
+    openapi_scheme: str = "bearer"
+
+    def __init__(self, *required_scopes: str):
+        self.required_scopes = tuple(required_scopes)
 
     def __call__(self, request: HttpRequest) -> Optional[Any]:
-        key = request.headers.get("X-Comics-Service-Key")
-        expected = (getattr(settings, "COMICS_SERVICE_KEY", None) or "").strip()
-        if expected and key:
-            if secrets.compare_digest(key.strip(), expected):
-                return "comics-service"
-            # Wrong key: fall through so a valid staff session can still succeed.
-        user = getattr(request, "user", None)
-        if user is not None and getattr(user, "is_authenticated", False):
-            if getattr(user, "is_staff", False):
-                return user
-            raise HttpError(403, "Staff only")
-        return None
+        principal = resolve_http_principal(request, allow_staff=True)
+        if principal is None:
+            return None
+        if self.required_scopes:
+            try:
+                require_scopes(principal, *self.required_scopes)
+            except HttpError as exc:
+                if exc.status_code == 403:
+                    # Auth-layer denials never reach the view; still audit writes.
+                    write_audit(
+                        principal=principal,
+                        action=f"{request.method} {request.path}",
+                        success=False,
+                        status=403,
+                        error=str(exc),
+                        request=request,
+                    )
+                raise
+        return principal

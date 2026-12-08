@@ -14,8 +14,8 @@ class OpenAIImageQuery:
     A processor class for handling OpenAI image generation interactions.
 
     This class provides functionality to communicate with the OpenAI API for generating
-    AI-powered images using the gpt-image-1 model. It handles authentication,
-    prompt formatting, and error handling for the OpenAI image service.
+    AI-powered images using GPT Image models (default: gpt-image-2.6-flare). It handles
+    authentication, prompt formatting, and error handling for the OpenAI image service.
 
     Attributes:
         api_key (str): The API key for OpenAI authentication, loaded from environment variables
@@ -35,20 +35,27 @@ class OpenAIImageQuery:
         prompt: str,
         medium: str = None,
         aesthetic: str = None,
-        model: str = "gpt-image-5.4",
+        model: str = "gpt-image-2.6-flare",
         size: str = "1536x1024",  # Landscape aspect ratio for featured images
     ) -> dict:
         """
-        Generate an image using the OpenAI gpt-image-1 API.
+        Generate an image using the OpenAI Images API.
 
         This method creates an image generation request with the OpenAI API,
         incorporating style parameters like medium and aesthetic into the prompt.
+
+        Request shape (verified against OpenAI Images generate docs for
+        gpt-image-2.6-flare): ``model``, ``prompt``, ``n``, and ``size`` only.
+        GPT Image models always return base64 (``b64_json``); ``response_format``
+        is a legacy DALL·E parameter and is not sent. ``quality`` is omitted so
+        the API default (``auto``) applies. ``1536x1024`` is a recommended
+        landscape size for GPT Image models.
 
         Args:
             prompt (str): The image generation prompt describing what to create.
             medium (str, optional): The artistic medium (e.g., "digital", "watercolor").
             aesthetic (str, optional): The aesthetic style (e.g., "surrealist", "minimalist").
-            model (str): The OpenAI model to use (default: "gpt-image-1").
+            model (str): The OpenAI model to use (default: "gpt-image-2.6-flare").
             size (str): Image dimensions. Options: "1024x1024" (square),
                        "1536x1024" (landscape), "1024x1536" (portrait).
                        Default: "1536x1024" for featured image use.

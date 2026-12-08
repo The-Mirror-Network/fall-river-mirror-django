@@ -65,6 +65,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {
     "default": {
@@ -229,7 +230,33 @@ SERVER_EMAIL = _email["SERVER_EMAIL"]
 # Set to 0 in dev to disable long-lived caching for testing.
 IMAGE_CACHE_MAX_AGE = int(os.environ.get("IMAGE_CACHE_MAX_AGE", str(365 * 24 * 60 * 60)))
 
+# Public site origin (no trailing slash). Absolute comic preview URLs when set.
+DJANGO_PUBLIC_URL = (os.environ.get("DJANGO_PUBLIC_URL") or "").rstrip("/")
+
 # Comics HITL (optional; unset key means only staff session can call comic write APIs)
 COMICS_SERVICE_KEY = os.environ.get("COMICS_SERVICE_KEY", "")
 COMIC_PREVIEW_TOKEN_TTL_HOURS = int(os.environ.get("COMIC_PREVIEW_TOKEN_TTL_HOURS", "72"))
-COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-1")
+COMIC_IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "gpt-image-2.6-flare")
+
+# MCP Streamable HTTP (/mcp). Comma-separated hosts; never use *.
+# Defaults cover Tailscale MagicDNS + localhost (host and host:* forms added in code).
+MCP_ALLOWED_HOSTS = os.environ.get(
+    "MCP_ALLOWED_HOSTS",
+    "django-mirror-dev.ferret-boa.ts.net,django-mirror.ferret-boa.ts.net,localhost,127.0.0.1",
+)
+# Optional browser Origins for MCP; empty means Origin check only when header present.
+MCP_ALLOWED_ORIGINS = os.environ.get("MCP_ALLOWED_ORIGINS", "")
+
+# Storyline desk (off by default until enabled on dev).
+STORYLINE_DESK_ENABLED = os.environ.get("STORYLINE_DESK_ENABLED", "0") == "1"
+STORYLINE_DESK_PROVIDER = os.environ.get("STORYLINE_DESK_PROVIDER", "gemini")
+# Empty model → fall back to DEFAULT_MODEL_FOR_PROVIDER[GEMINI] at runtime
+# (follows whichever cache-capable Gemini default the extractor PR lands).
+STORYLINE_DESK_MODEL = os.environ.get("STORYLINE_DESK_MODEL", "").strip()
+STORYLINE_DESK_THINKING_LEVEL = os.environ.get("STORYLINE_DESK_THINKING_LEVEL", "low")
+STORYLINE_DORMANT_DAYS = int(os.environ.get("STORYLINE_DORMANT_DAYS", "30"))
+STORYLINE_T_FLOOR = float(os.environ.get("STORYLINE_T_FLOOR", "0.45"))
+STORYLINE_T_DUP = float(os.environ.get("STORYLINE_T_DUP", "0.95"))
+STORYLINE_K_STORYLINES = int(os.environ.get("STORYLINE_K_STORYLINES", "5"))
+STORYLINE_K_POOL = int(os.environ.get("STORYLINE_K_POOL", "5"))
+STORYLINE_CONFIDENCE_FLOOR = float(os.environ.get("STORYLINE_CONFIDENCE_FLOOR", "0.5"))

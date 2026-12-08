@@ -99,6 +99,9 @@ class LLMTextQuery:
         self.last_usage: dict[str, int] | None = None
         self.usage_total: dict[str, int] = empty_usage()
         self.usage_call_count: int = 0
+        # Optional Gemini thinking level (e.g. "low") for GenerateContentConfig.
+        # Unset means provider default. Used by the storyline desk adjudicator.
+        self.gemini_thinking_level: str | None = None
 
         logger.info(
             f"LLMTextQuery init provider={provider.value} model={self.model_id} "
@@ -268,12 +271,22 @@ class LLMTextQuery:
             from google.genai import types  # noqa: WPS433
 
             logger.debug(f"Gemini generate_content starting model={model}")
+            config_kwargs: dict = {"system_instruction": context or None}
+            thinking = (self.gemini_thinking_level or "").strip()
+            if thinking:
+                # Gemini 4 thinking_level; ignore if SDK/types lack the field.
+                try:
+                    config_kwargs["thinking_config"] = types.ThinkingConfig(
+                        thinking_level=thinking
+                    )
+                except (TypeError, AttributeError, ValueError):
+                    logger.debug(
+                        "Gemini thinking_config unsupported; continuing without it"
+                    )
             response = client.models.generate_content(
                 model=model,
                 contents=message,
-                config=types.GenerateContentConfig(
-                    system_instruction=context or None,
-                ),
+                config=types.GenerateContentConfig(**config_kwargs),
             )
             self._record_usage(normalize_gemini_usage(response))
             text = (getattr(response, "text", None) or "").strip()
@@ -303,7 +316,10 @@ class LLMTextQuery:
         ``cachedContents/...``) and is passed to subsequent
         :meth:`gemini_generate_with_cache` calls via the ``cache_name``
         argument. TTL minimum is 60s, maximum is 7 days; default is 900s
-        which comfortably covers a 3-pass extraction.
+        which comfortably covers a multi-pass extraction.
+
+        Requires a model that supports explicit CachedContent (Gemini 3.x /
+        2.5 on ``generateContent``). Gemini 4 models are implicit-cache only.
 
         When ``system_instruction`` is set here, it is baked into the cache
         and must **not** be passed again on :meth:`gemini_generate_with_cache`

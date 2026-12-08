@@ -14,8 +14,8 @@ from api.comics import (
 
 class Command(BaseCommand):
     help = (
-        "Create a comic run from the past 7 days of anchors "
-        "(or one source article with --from-id / --from-slug). "
+        "Create a comic run from one desk storyline "
+        "(or the most recent open storyline when --storyline-id is omitted). "
         "Default: create + draw and stop at in_review. "
         "Use --approve --publish for the old one-shot publish."
     )
@@ -27,8 +27,16 @@ class Command(BaseCommand):
             default="rats-and-chickens",
             help="Series slug (default: rats-and-chickens)",
         )
-        parser.add_argument("--from-id", type=int, help="Riff on one article id")
-        parser.add_argument("--from-slug", type=str, help="Riff on one article slug")
+        parser.add_argument(
+            "--storyline-id",
+            type=int,
+            help="Desk storyline id (default: most recent open, skipping sensitive)",
+        )
+        parser.add_argument(
+            "--allow-sensitive",
+            action="store_true",
+            help="Allow a sensitivity-tagged storyline.",
+        )
         parser.add_argument(
             "--draft",
             action="store_true",
@@ -55,8 +63,8 @@ class Command(BaseCommand):
         try:
             run = create_run(
                 options.get("series") or "rats-and-chickens",
-                from_id=options.get("from_id"),
-                from_slug=options.get("from_slug"),
+                storyline_id=options.get("storyline_id"),
+                allow_sensitive=bool(options.get("allow_sensitive")),
                 draw=draw,
             )
             if options.get("approve") and options.get("publish"):

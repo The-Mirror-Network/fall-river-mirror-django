@@ -59,6 +59,7 @@ class ComicRun(models.Model):
     revision = models.PositiveIntegerField(default=0)
     feedback_log = models.JSONField(blank=True, default=list)
     preview_token_hash = models.CharField(max_length=64, blank=True, default="")
+    preview_token_issued_at = models.DateTimeField(null=True, blank=True)
     error = models.TextField(blank=True, default="")
     article = models.ForeignKey(
         "api.Article",
@@ -122,7 +123,10 @@ class ComicRunPanel(models.Model):
         verbose_name = "comic run panel"
         verbose_name_plural = "comic run panels"
         indexes = [
-            models.Index(fields=["run", "panel_index", "is_selected"]),
+            models.Index(
+                fields=["run", "panel_index", "is_selected"],
+                name="comic_run_p_run_id_7f8a2c_idx",
+            ),
         ]
 
     def __str__(self) -> str:

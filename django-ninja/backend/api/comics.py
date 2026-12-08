@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import secrets
-from datetime import timedelta
 from html import escape
 import re
 from typing import Sequence
@@ -81,14 +81,6 @@ def unique_comic_slug(title: str) -> str:
 
 def _plain(text: str) -> str:
     return _WS_RE.sub(" ", _TAG_RE.sub(" ", text or "")).strip()
-
-
-def _event_line(article) -> str:
-    title = (article.title or "").strip()
-    detail = _plain(article.bullet_points) or _plain(article.content)
-    if detail:
-        return f"{title} — {detail[:280]}"
-    return title
 
 
 _DIALOG_LINE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9' .-]{0,30}):\s*(.+)$")
@@ -185,39 +177,6 @@ def recent_anchor_lines(*, days: int = 7, limit: int = 48) -> list[str]:
     return lines
 
 
-def week_event_lines(*, from_id: int | None = None, from_slug: str | None = None) -> list[str]:
-    from api.models import Article
-
-    if from_id or from_slug:
-        if from_id:
-            source = Article.objects.filter(pk=from_id).select_related("article_type").first()
-            if source is None:
-                raise ComicPublishError(f"No article with id {from_id}", status=404)
-        else:
-            source = (
-                Article.objects.filter(slug=(from_slug or "").strip())
-                .select_related("article_type")
-                .first()
-            )
-            if source is None:
-                raise ComicPublishError(f"No article with slug {from_slug}", status=404)
-        line = _event_line(source)
-        if not line:
-            raise ComicPublishError("Source article has no title.")
-        return [line]
-    start = timezone.now() - timedelta(days=7)
-    rows = (
-        Article.objects.exclude(comic_q())
-        .filter(published_at__gte=start)
-        .exclude(title="")
-        .order_by("-published_at")[:12]
-    )
-    events = [_event_line(row) for row in rows if _event_line(row)]
-    if not events:
-        raise ComicPublishError("No news from the past week to riff on.")
-    return events
-
-
 def comic_panels_for(article) -> list[dict] | None:
     """Panel script + image URLs for multi-panel comics."""
     if not is_comic(article):
@@ -292,21 +251,90 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _preview_hmac_key() -> bytes:
+    return f"{settings.SECRET_KEY}:{_PREVIEW_SALT}".encode("utf-8")
+
+
+def _build_hmac_preview_token(run_id: int, issued_at_unix: int) -> str:
+    msg = f"{run_id}.{issued_at_unix}"
+    digest = hmac.new(_preview_hmac_key(), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{run_id}.{issued_at_unix}.{digest}"
+
+
+def public_base_url() -> str:
+    return (getattr(settings, "DJANGO_PUBLIC_URL", None) or "").rstrip("/")
+
+
+def preview_path_for(token: str, panel_index: int) -> str:
+    return f"/api/comics/preview/{token}/{panel_index}.png"
+
+
+def absolutize_preview_url(path: str, *, base_url: str | None = None) -> str:
+    if path.startswith(("http://", "https://")):
+        return path
+    base = (base_url if base_url is not None else public_base_url()).rstrip("/")
+    if base:
+        return f"{base}{path}"
+    return path
+
+
 def issue_preview_token(run) -> str:
-    """Issue a signed preview token and store its hash on the run."""
-    token = TimestampSigner(salt=_PREVIEW_SALT).sign(str(run.pk))
+    """Mint a new deterministic preview token (rotates issued_at + hash)."""
+    issued_at = timezone.now()
+    issued_unix = int(issued_at.timestamp())
+    token = _build_hmac_preview_token(run.pk, issued_unix)
     run.preview_token_hash = _hash_token(token)
-    run.save(update_fields=["preview_token_hash", "updated_at"])
+    run.preview_token_issued_at = issued_at
+    run.save(update_fields=["preview_token_hash", "preview_token_issued_at", "updated_at"])
     return token
 
 
-def verify_preview_token(token: str):
-    """Return the ComicRun for a valid preview token, or None (caller should 404)."""
+def get_or_issue_preview_token(run) -> str:
+    """Reuse a still-valid preview token; mint only when missing or expired."""
+    if run.preview_token_hash and run.preview_token_issued_at:
+        age = (timezone.now() - run.preview_token_issued_at).total_seconds()
+        if age < _preview_ttl_seconds():
+            issued_unix = int(run.preview_token_issued_at.timestamp())
+            token = _build_hmac_preview_token(run.pk, issued_unix)
+            if secrets.compare_digest(run.preview_token_hash, _hash_token(token)):
+                return token
+    return issue_preview_token(run)
+
+
+def _verify_hmac_preview_token(raw: str):
     from api.models import ComicRun
 
-    raw = (token or "").strip()
-    if not raw:
+    parts = raw.split(".")
+    if len(parts) != 3:
         return None
+    try:
+        run_id = int(parts[0])
+        issued_unix = int(parts[1])
+    except (TypeError, ValueError):
+        return None
+    expected = _build_hmac_preview_token(run_id, issued_unix)
+    if not secrets.compare_digest(expected, raw):
+        return None
+    run = ComicRun.objects.filter(pk=run_id).select_related("series").first()
+    if run is None or not run.preview_token_hash:
+        return None
+    if not secrets.compare_digest(run.preview_token_hash, _hash_token(raw)):
+        return None
+    if run.preview_token_issued_at is None:
+        return None
+    age = (timezone.now() - run.preview_token_issued_at).total_seconds()
+    if age > _preview_ttl_seconds():
+        return None
+    # issued_at must match the unix embedded in the token
+    if int(run.preview_token_issued_at.timestamp()) != issued_unix:
+        return None
+    return run
+
+
+def _verify_legacy_preview_token(raw: str):
+    """Accept pre-migration TimestampSigner tokens until they expire."""
+    from api.models import ComicRun
+
     try:
         run_id = TimestampSigner(salt=_PREVIEW_SALT).unsign(
             raw, max_age=_preview_ttl_seconds()
@@ -325,12 +353,27 @@ def verify_preview_token(token: str):
     return run
 
 
-def preview_url_for(run, panel_index: int, token: str | None = None) -> str:
-    tok = token or (issue_preview_token(run) if not run.preview_token_hash else None)
-    if tok is None:
-        # Re-issue so callers always get a usable URL when hash exists but token unknown.
-        tok = issue_preview_token(run)
-    return f"/api/comics/preview/{tok}/{panel_index}.png"
+def verify_preview_token(token: str):
+    """Return the ComicRun for a valid preview token, or None (caller should 404)."""
+    raw = (token or "").strip()
+    if not raw:
+        return None
+    run = _verify_hmac_preview_token(raw)
+    if run is not None:
+        return run
+    return _verify_legacy_preview_token(raw)
+
+
+def preview_url_for(
+    run,
+    panel_index: int,
+    token: str | None = None,
+    *,
+    base_url: str | None = None,
+) -> str:
+    tok = token or get_or_issue_preview_token(run)
+    path = preview_path_for(tok, panel_index)
+    return absolutize_preview_url(path, base_url=base_url)
 
 
 def _script_to_strip(run, creator):
@@ -374,8 +417,8 @@ def _strip_to_script(strip) -> dict:
 
 
 def _image_model_name() -> str:
-    raw = (getattr(settings, "COMIC_IMAGE_MODEL", None) or "gpt-image-1").strip()
-    return raw or "gpt-image-1"
+    raw = (getattr(settings, "COMIC_IMAGE_MODEL", None) or "gpt-image-2.6-flare").strip()
+    return raw or "gpt-image-2.6-flare"
 
 
 def _append_feedback(run, entry: dict) -> None:
@@ -419,35 +462,36 @@ def _require_status(run, allowed: set[str], action: str) -> None:
 def create_run(
     series_slug: str = DEFAULT_SERIES_SLUG,
     *,
-    from_id: int | None = None,
-    from_slug: str | None = None,
+    storyline_id: int | None = None,
+    allow_sensitive: bool = False,
     draw: bool = False,
 ):
-    """Create a comic run (script). Optionally draw panels. Never publishes."""
+    """Create a comic run from one desk storyline. Optionally draw panels. Never publishes."""
     from api.models import ComicRun
+    from api.storylines import (
+        StorylineError,
+        pick_recent_open_storyline_for_comic,
+        storyline_anchor_lines,
+    )
     from app.agent_kit.agents.comic_creators import ComicGenerationError, get_comic_creator
 
     series = _get_series(series_slug)
     creator = get_comic_creator(series.slug)
     try:
-        if from_id or from_slug:
-            events = week_event_lines(from_id=from_id, from_slug=from_slug)
-            draft = creator.draft_from_article(
-                events, from_id=from_id, from_slug=from_slug
-            )
-            source = ComicRun.Source.ARTICLE
-            source_meta = {
-                "from_id": from_id,
-                "from_slug": from_slug,
-                "events": list(draft.meta.get("events") or events),
-            }
-        else:
-            anchors = recent_anchor_lines(days=7)
-            draft = creator.draft(anchors)
-            source = ComicRun.Source.ANCHORS
-            source_meta = {
-                "anchor_line_count": draft.meta.get("anchor_line_count") or len(anchors),
-            }
+        storyline = pick_recent_open_storyline_for_comic(
+            storyline_id=storyline_id,
+            allow_sensitive=allow_sensitive,
+        )
+        lines = storyline_anchor_lines(storyline)
+        draft = creator.draft(lines)
+        source = ComicRun.Source.ANCHORS
+        source_meta = {
+            "storyline_id": storyline.pk,
+            "storyline_slug": storyline.slug,
+            "anchor_line_count": draft.meta.get("anchor_line_count") or len(lines),
+        }
+    except StorylineError as exc:
+        raise ComicPublishError(str(exc), status=exc.status) from exc
     except ComicGenerationError as exc:
         raise ComicPublishError(str(exc), status=503) from exc
     except ComicPublishError:
@@ -586,7 +630,13 @@ def draw_run(run_id: int, panels: Sequence[int] | None = None):
     return _get_run(run.pk)
 
 
-def approve_run(run_id: int, *, user=None):
+def _feedback_by(*, user=None, actor: str | None = None):
+    if actor:
+        return actor
+    return getattr(user, "username", None) or getattr(user, "pk", None)
+
+
+def approve_run(run_id: int, *, user=None, actor: str | None = None):
     from api.models import ComicRun
 
     run = _get_run(run_id)
@@ -599,14 +649,14 @@ def approve_run(run_id: int, *, user=None):
         {
             "at": run.approved_at.isoformat(),
             "action": "approve",
-            "by": getattr(user, "username", None) or getattr(user, "pk", None),
+            "by": _feedback_by(user=user, actor=actor),
         },
     )
     run.save()
     return run
 
 
-def reject_run(run_id: int, *, reason: str = "", user=None):
+def reject_run(run_id: int, *, reason: str = "", user=None, actor: str | None = None):
     from api.models import ComicRun
 
     run = _get_run(run_id)
@@ -622,14 +672,16 @@ def reject_run(run_id: int, *, reason: str = "", user=None):
             "at": timezone.now().isoformat(),
             "action": "reject",
             "reason": reason or "",
-            "by": getattr(user, "username", None) or getattr(user, "pk", None),
+            "by": _feedback_by(user=user, actor=actor),
         },
     )
     run.save()
     return run
 
 
-def request_changes_run(run_id: int, *, feedback: str, user=None):
+def request_changes_run(
+    run_id: int, *, feedback: str, user=None, actor: str | None = None
+):
     from api.models import ComicRun
 
     run = _get_run(run_id)
@@ -649,7 +701,7 @@ def request_changes_run(run_id: int, *, feedback: str, user=None):
             "at": timezone.now().isoformat(),
             "action": "request_changes",
             "feedback": feedback,
-            "by": getattr(user, "username", None) or getattr(user, "pk", None),
+            "by": _feedback_by(user=user, actor=actor),
         },
     )
     run.save()
@@ -756,11 +808,16 @@ def approve_and_publish(run_id: int, *, user=None) -> dict:
     return publish_run(run_id)
 
 
-def run_to_api_dict(run, *, include_token: bool = True) -> dict:
+def run_to_api_dict(
+    run,
+    *,
+    include_token: bool = True,
+    base_url: str | None = None,
+) -> dict:
     """Serialize a ComicRun for API responses (no public Article yet)."""
     token = None
     if include_token:
-        token = issue_preview_token(run)
+        token = get_or_issue_preview_token(run)
     script = run.script if isinstance(run.script, dict) else {}
     panels_out = []
     panels_raw = script.get("panels") if isinstance(script.get("panels"), list) else []
@@ -771,7 +828,11 @@ def run_to_api_dict(run, *, include_token: bool = True) -> dict:
     for index, row in enumerate(panels_raw):
         if not isinstance(row, dict):
             continue
-        preview = preview_url_for(run, index, token=token) if token else None
+        preview = None
+        preview_path = None
+        if token:
+            preview_path = preview_path_for(token, index)
+            preview = absolutize_preview_url(preview_path, base_url=base_url)
         link = selected.get(index)
         panels_out.append(
             {
@@ -781,6 +842,7 @@ def run_to_api_dict(run, *, include_token: bool = True) -> dict:
                 "scene": str(row.get("scene") or "").strip(),
                 "bubble": _bubble_kind(row.get("bubble")),
                 "preview_url": preview,
+                "preview_path": preview_path,
                 "art_id": link.art_id if link else None,
             }
         )
@@ -814,7 +876,12 @@ def run_to_api_dict(run, *, include_token: bool = True) -> dict:
     }
 
 
-def list_runs(*, status: str = "in_review", limit: int = 10) -> list[dict]:
+def list_runs(
+    *,
+    status: str = "in_review",
+    limit: int = 10,
+    base_url: str | None = None,
+) -> list[dict]:
     from api.models import ComicRun
 
     status_value = (status or ComicRun.Status.IN_REVIEW).strip() or ComicRun.Status.IN_REVIEW
@@ -825,7 +892,24 @@ def list_runs(*, status: str = "in_review", limit: int = 10) -> list[dict]:
         .prefetch_related("panels")
         .order_by("-created_at")[:limit]
     )
-    return [run_to_api_dict(run) for run in qs]
+    return [run_to_api_dict(run, base_url=base_url) for run in qs]
+
+
+def list_series() -> list[dict]:
+    from api.models import ComicSeries
+
+    rows = ComicSeries.objects.all().order_by("name")
+    return [
+        {
+            "slug": series.slug,
+            "name": series.name,
+            "is_active": series.is_active,
+            "panel_count": series.panel_count,
+            "creator_name": series.creator_name,
+            "artist_name": series.artist_name,
+        }
+        for series in rows
+    ]
 
 
 def art_is_unpublished_comic_preview(art) -> bool:
@@ -841,8 +925,8 @@ def art_is_unpublished_comic_preview(art) -> bool:
 
 def publish_rats_and_chickens(
     *,
-    from_id: int | None = None,
-    from_slug: str | None = None,
+    storyline_id: int | None = None,
+    allow_sensitive: bool = False,
     no_image: bool = False,
 ) -> dict:
     """Create a Rats and Chickens run and optionally draw it.
@@ -852,8 +936,8 @@ def publish_rats_and_chickens(
     """
     run = create_run(
         DEFAULT_SERIES_SLUG,
-        from_id=from_id,
-        from_slug=from_slug,
+        storyline_id=storyline_id,
+        allow_sensitive=allow_sensitive,
         draw=not no_image,
     )
     return run_to_api_dict(run)

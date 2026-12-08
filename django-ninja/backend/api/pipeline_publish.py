@@ -134,6 +134,27 @@ def request_site_rebuild() -> dict[str, Any]:
         return {"success": False, "error": str(exc)}
 
 
+def run_storyline_desk_safe(*, youtube_ids: Iterable[Any] = ()) -> dict[str, Any]:
+    """Run the storyline desk after embeddings; never raise into publish."""
+    yids = _youtube_ids(youtube_ids)
+    if not yids:
+        return {"skipped": True, "message": "No youtube ids for storyline desk"}
+    try:
+        from api.models import StorylineDeskRun
+        from api.storyline_desk import desk_run_to_dict, run_storyline_desk
+
+        result = run_storyline_desk(
+            youtube_ids=yids,
+            trigger=StorylineDeskRun.Trigger.PIPELINE,
+        )
+        if isinstance(result, dict):
+            return result
+        return {"success": True, "run": desk_run_to_dict(result)}
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Pipeline storyline desk failed")
+        return {"success": False, "error": str(exc)}
+
+
 def publish_pipeline_content(
     *,
     article_ids: Iterable[Any] = (),
@@ -142,6 +163,7 @@ def publish_pipeline_content(
 ) -> dict[str, Any]:
     ids = _int_ids(article_ids)
     embed = embed_pipeline_rows(youtube_ids=youtube_ids, article_ids=ids)
+    desk = run_storyline_desk_safe(youtube_ids=youtube_ids)
     search = reindex_all_articles()
     site = request_site_rebuild() if rebuild else {
         "skipped": True,
@@ -149,6 +171,7 @@ def publish_pipeline_content(
     }
     return {
         "embed_vectors": embed,
+        "storyline_desk": desk,
         "search_index": search,
         "site_rebuild": site,
     }
