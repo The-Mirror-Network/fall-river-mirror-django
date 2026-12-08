@@ -303,7 +303,10 @@ class LLMTextQuery:
         ``cachedContents/...``) and is passed to subsequent
         :meth:`gemini_generate_with_cache` calls via the ``cache_name``
         argument. TTL minimum is 60s, maximum is 7 days; default is 900s
-        which comfortably covers a 3-pass extraction.
+        which comfortably covers a multi-pass extraction.
+
+        Requires a model that supports explicit CachedContent (Gemini 3.x /
+        2.5 on ``generateContent``). Gemini 4 models are implicit-cache only.
 
         When ``system_instruction`` is set here, it is baked into the cache
         and must **not** be passed again on :meth:`gemini_generate_with_cache`
