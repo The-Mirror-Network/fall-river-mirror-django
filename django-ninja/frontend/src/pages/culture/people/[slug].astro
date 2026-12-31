@@ -70,7 +70,7 @@ function formatFollowers(count: number): string {
   {
     person && (
       <article class="max-w-3xl">
-        <SectionBadge href={culturePeopleHref()}>People</SectionBadge>
+        <SectionBadge href={culturePeopleHref()}>Culture</SectionBadge>
         <div class="mt-4 grid gap-8 sm:grid-cols-[minmax(0,14rem)_1fr]">
           <div class="aspect-[4/5] overflow-hidden border border-border bg-muted">
             {person.photo_url ? (
@@ -153,7 +153,7 @@ function formatFollowers(count: number): string {
             href={culturePeopleHref()}
             class="font-sans text-sm font-semibold uppercase tracking-[0.14em] text-brand hover:text-foreground"
           >
-            Back to People
+            Back to Culture
           </a>
         </p>
       </article>
