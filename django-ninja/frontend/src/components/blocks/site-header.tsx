@@ -97,6 +97,15 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
                 Storylines
               </a>
               <a
+                href="/culture/"
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "lg" }),
+                  "justify-start font-sans text-sm font-semibold uppercase tracking-[0.14em]"
+                )}
+              >
+                Culture
+              </a>
+              <a
                 href="/chat/"
                 className={cn(
                   buttonVariants({ variant: "ghost", size: "lg" }),
@@ -161,6 +170,11 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
             <NavigationMenuItem>
               <NavigationMenuLink href="/storylines/" className={navLinkClass}>
                 Storylines
+              </NavigationMenuLink>
+            </NavigationMenuItem>
+            <NavigationMenuItem>
+              <NavigationMenuLink href="/culture/" className={navLinkClass}>
+                Culture
               </NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem>
