@@ -68,6 +68,14 @@ jobs:
           DJANGO_ENVIRONMENT: test
         run: python manage.py test api.tests.test_storyline_desk api.tests.test_storyline_api api.tests.test_mcp_storylines api.tests.test_run_evals --settings=config.test_settings
 
+      - name: Culture People Django tests
+        working-directory: django-ninja/backend
+        env:
+          DJANGO_SECRET_KEY: ci-only
+          DJANGO_DEBUG: "0"
+          DJANGO_ENVIRONMENT: test
+        run: python manage.py test culture.tests.test_people --settings=config.test_settings
+
       - name: Pytest
         run: pytest
 

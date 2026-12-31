@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "allauth.headless",
     "corsheaders",
     "api.apps.ApiConfig",
+    "culture.apps.CultureConfig",
 ]
 
 MIDDLEWARE = [

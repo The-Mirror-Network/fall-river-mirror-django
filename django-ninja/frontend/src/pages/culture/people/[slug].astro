@@ -1,0 +1,162 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { EmptyState } from "@/components/blocks/empty-state";
+import { SectionBadge } from "@/components/blocks/section-badge";
+import {
+  categoryLabel,
+  connectionLabel,
+  culturePeopleHref,
+  type CulturePersonDetail,
+  type PersonConnection,
+} from "@/lib/culture";
+
+const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+
+export async function getStaticPaths() {
+  const base = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+  try {
+    const res = await fetch(`${base}/api/culture/people`);
+    if (!res.ok) return [];
+    const body = await res.json();
+    return (body ?? []).map((row: { slug: string }) => ({
+      params: { slug: row.slug },
+    }));
+  } catch {
+    return [];
+  }
+}
+
+const { slug } = Astro.params;
+let person: CulturePersonDetail | null = null;
+let fetchError: string | null = null;
+
+try {
+  const res = await fetch(`${apiBase}/api/culture/people/${slug}`);
+  if (!res.ok) {
+    fetchError = `API returned ${res.status}`;
+  } else {
+    person = await res.json();
+  }
+} catch (err) {
+  fetchError = err instanceof Error ? err.message : String(err);
+}
+
+function platformLabel(platform: string): string {
+  const labels: Record<string, string> = {
+    tiktok: "TikTok",
+    instagram: "Instagram",
+    youtube: "YouTube",
+    x: "X",
+    facebook: "Facebook",
+    twitch: "Twitch",
+    threads: "Threads",
+    website: "Website",
+    other: "Other",
+  };
+  return labels[platform] ?? platform;
+}
+
+function formatFollowers(count: number): string {
+  return count.toLocaleString("en-US");
+}
+---
+
+<Layout
+  title={person ? `${person.name} — Fall River Mirror` : "Person — Fall River Mirror"}
+  description={person?.known_for ?? person?.short_bio}
+>
+  {fetchError && <EmptyState error={fetchError} errorTitle="Couldn’t load this profile" />}
+
+  {
+    person && (
+      <article class="max-w-3xl">
+        <SectionBadge href={culturePeopleHref()}>People</SectionBadge>
+        <div class="mt-4 grid gap-8 sm:grid-cols-[minmax(0,14rem)_1fr]">
+          <div class="aspect-[4/5] overflow-hidden border border-border bg-muted">
+            {person.photo_url ? (
+              <img
+                src={person.photo_url}
+                alt=""
+                class="size-full object-cover"
+                decoding="async"
+              />
+            ) : null}
+          </div>
+          <div>
+            <p class="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              {categoryLabel(person.category)}
+            </p>
+            <h1 class="nyt-headline-page mt-2">{person.name}</h1>
+            {person.years ? (
+              <p class="mt-2 font-sans text-sm uppercase tracking-[0.12em] text-muted-foreground">
+                {person.years}
+              </p>
+            ) : null}
+            <p class="nyt-dek mt-4 text-lg">{person.known_for}</p>
+            <p class="mt-4 text-base text-muted-foreground">
+              {connectionLabel(person.connection as PersonConnection)}
+              {person.connection_note
+                ? ` — ${person.connection_note}`
+                : ""}
+            </p>
+          </div>
+        </div>
+
+        {person.short_bio ? (
+          <div class="mt-8 whitespace-pre-line text-base leading-relaxed">
+            {person.short_bio}
+          </div>
+        ) : null}
+
+        {person.photo_credit ? (
+          <p class="mt-4 font-sans text-sm text-muted-foreground">
+            Photo: {person.photo_credit}
+          </p>
+        ) : null}
+
+        {(person.social_accounts ?? []).length > 0 ? (
+          <section class="mt-10" aria-labelledby="social-heading">
+            <h2
+              id="social-heading"
+              class="font-heading text-lg font-bold tracking-tight"
+            >
+              Links
+            </h2>
+            <ul class="mt-3 divide-y divide-border border-t border-border">
+              {person.social_accounts.map((account) => (
+                <li class="py-3">
+                  <a
+                    href={account.url}
+                    class="font-sans text-sm font-semibold uppercase tracking-[0.14em] text-brand hover:text-foreground"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    {platformLabel(account.platform)}
+                    {account.handle ? ` · ${account.handle}` : ""}
+                  </a>
+                  {account.follower_count != null ? (
+                    <p class="mt-1 text-sm text-muted-foreground">
+                      {formatFollowers(account.follower_count)} followers
+                      {account.follower_count_as_of
+                        ? ` · as of ${account.follower_count_as_of}`
+                        : ""}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <p class="mt-10">
+          <a
+            href={culturePeopleHref()}
+            class="font-sans text-sm font-semibold uppercase tracking-[0.14em] text-brand hover:text-foreground"
+          >
+            Back to People
+          </a>
+        </p>
+      </article>
+    )
+  }
+</Layout>
