@@ -17,12 +17,13 @@ export async function requestEmailCode(email: string): Promise<void> {
     body: JSON.stringify({ email }),
   });
 
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(
-      data.errors?.[0]?.message || "Failed to send code. Try again."
-    );
+  const data = await res.json().catch(() => ({}));
+  // A successful code request stays signed-out, so Allauth answers 401
+  // with no error list. That means the message was sent.
+  if (res.ok || (res.status === 401 && !data.errors)) {
+    return;
   }
+  throw new Error(data.errors?.[0]?.message || "Failed to send code. Try again.");
 }
 
 export async function verifyEmailCode(

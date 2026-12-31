@@ -1,0 +1,11 @@
+[Unit]
+Description=Download new and missing City Council agendas and minutes weekly
+
+[Timer]
+# Thursday 3:00am Eastern
+OnCalendar=Thu *-*-* 03:00:00 America/New_York
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

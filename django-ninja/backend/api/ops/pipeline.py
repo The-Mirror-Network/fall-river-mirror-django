@@ -31,7 +31,7 @@ def pipeline_run(
     artist: Artist = Artist.FRA1,
     extractor_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
     journalist_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_PRO,
-    image_model: Optional[ImageModel] = ImageModel.GPT_IMAGE_1,
+    image_model: Optional[ImageModel] = ImageModel.GPT_IMAGE_2_6_FLARE,
     snippet_text_model: Optional[TextModel] = TextModel.GEMINI_2_5_FLASH,
     rebuild_site: bool = False,
 ):

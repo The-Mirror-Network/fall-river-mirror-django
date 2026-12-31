@@ -132,6 +132,33 @@ QUEUE_BUILD_WINDOW_SECONDS=60
 
 ---
 
+## Comics HITL + MCP (document here; do not put secrets in `.env.sample`)
+
+```bash
+# Absolute preview URLs and OAuth fallback origin (no trailing slash)
+DJANGO_PUBLIC_URL=https://django-mirror-dev.ferret-boa.ts.net
+
+# Optional shared service key (transitional full-power comics auth)
+COMICS_SERVICE_KEY=
+
+# Preview link TTL hours (default 72)
+COMIC_PREVIEW_TOKEN_TTL_HOURS=72
+
+# Image model for panel draws (default gpt-image-2.6-flare)
+COMIC_IMAGE_MODEL=gpt-image-2.6-flare
+
+# MCP DNS-rebinding allowlist (comma-separated; never *). Defaults cover
+# django-mirror-dev / django-mirror MagicDNS + localhost.
+MCP_ALLOWED_HOSTS=django-mirror-dev.ferret-boa.ts.net,django-mirror.ferret-boa.ts.net,localhost,127.0.0.1
+
+# Optional browser Origins for MCP (usually empty for bots)
+MCP_ALLOWED_ORIGINS=
+```
+
+Mint per-client tokens in Django admin (`ApiClientToken`); plaintext is shown once. Dev MCP: `https://django-mirror-dev.ferret-boa.ts.net/mcp` with `Authorization: Bearer <token>`.
+
+---
+
 ## yt-dlp version / rebuild
 
 If YouTube audio downloads fail or behave oddly, rebuild the AI image so `requirements.txt` pins a current `yt-dlp`:

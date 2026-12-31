@@ -1,0 +1,111 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { EmptyState } from "@/components/blocks/empty-state";
+import { Separator } from "@/components/ui/separator";
+import { formatMeetingDate } from "@/lib/format";
+import { storylineHref, type StorylineCard } from "@/lib/storylines";
+
+const apiBase = process.env.SITE_DATA_API_URL ?? "http://localhost:8005";
+
+let storylines: StorylineCard[] = [];
+let fetchError: string | null = null;
+
+try {
+  const res = await fetch(`${apiBase}/api/storylines/public`);
+  if (!res.ok) {
+    fetchError = `API returned ${res.status}`;
+  } else {
+    const body = await res.json();
+    storylines = body.storylines ?? [];
+  }
+} catch (err) {
+  fetchError = err instanceof Error ? err.message : String(err);
+}
+---
+
+<Layout title="Storylines — Fall River Mirror">
+  {
+    fetchError || storylines.length === 0 ? (
+      <EmptyState error={fetchError} />
+    ) : (
+      <section aria-labelledby="storyline-archive-heading">
+        <div class="mb-6 flex items-end justify-between gap-4">
+          <h1
+            id="storyline-archive-heading"
+            class="font-heading text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
+          >
+            Storylines
+          </h1>
+          <Separator className="flex-1 bg-border" />
+        </div>
+        <ol>
+          {storylines.map((storyline, index) => {
+            const date = storyline.last_anchor_date
+              ? formatMeetingDate(storyline.last_anchor_date)
+              : "";
+            return (
+              <li
+                id={storyline.slug}
+                class="scroll-mt-24 border-b border-border py-4"
+              >
+                <div class="flex gap-4">
+                  <span class="w-8 shrink-0 pt-1 font-sans text-sm tabular-nums text-muted-foreground">
+                    {index + 1}
+                  </span>
+                  <div class="min-w-0">
+                    <h2 class="nyt-headline-sm font-heading">
+                      <a
+                        href={storylineHref(storyline.slug)}
+                        class="transition-colors hover:text-muted-foreground"
+                      >
+                        {storyline.title}
+                      </a>
+                    </h2>
+                    {(storyline.meetings ?? []).length > 1 ? (
+                      <ol class="mt-3 border-l border-chrome pl-4">
+                        {(storyline.meetings ?? []).map((meeting, meetingIndex) => {
+                          const when = meeting.date
+                            ? formatMeetingDate(meeting.date)
+                            : "";
+                          return (
+                            <li class="py-1 font-sans text-sm uppercase tracking-wide text-muted-foreground">
+                              {meetingIndex === 0 ? "Opened" : "Follow-up"}
+                              {when ? ` · ${when}` : ""}
+                              {meeting.committee ? ` · ${meeting.committee}` : ""}
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    ) : date || storyline.status === "resolved" ? (
+                      <p class="mt-1 font-sans text-sm uppercase tracking-wide text-muted-foreground">
+                        {date}
+                        {storyline.status === "resolved" ? " · Resolved" : ""}
+                      </p>
+                    ) : null}
+                    {(storyline.meetings ?? []).length > 1 &&
+                    storyline.status === "resolved" ? (
+                      <p class="mt-1 font-sans text-sm uppercase tracking-wide text-muted-foreground">
+                        Resolved
+                      </p>
+                    ) : null}
+                    {storyline.repeat && storyline.question ? (
+                      <p class="mt-1.5 text-base text-muted-foreground">
+                        {storyline.question}
+                      </p>
+                    ) : null}
+                    <a
+                      href={storylineHref(storyline.slug)}
+                      class="mt-2 inline-block font-sans text-sm font-semibold uppercase tracking-[0.14em] text-brand hover:text-foreground"
+                    >
+                      Read more
+                    </a>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    )
+  }
+</Layout>

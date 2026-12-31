@@ -38,14 +38,6 @@ export function archiveHref(page: number): string {
   return page <= 1 ? "/articles/" : `/articles/page/${page}/`;
 }
 
-export function entertainmentHref(page: number): string {
-  return page <= 1 ? "/entertainment/" : `/entertainment/page/${page}/`;
-}
-
-export function comicsHref(page: number): string {
-  return entertainmentHref(page);
-}
-
 export function committeeHref(slug: string, page: number): string {
   return page <= 1
     ? `/committees/${slug}/`

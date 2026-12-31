@@ -30,7 +30,7 @@ def test_generate_image_for_article_skips_when_art_exists():
 
     svc = _pipeline_service(db, MagicMock())
     with patch("app.services.pipeline_service.FRA1") as fra1:
-        result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_1)
+        result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_2_6_FLARE)
 
     assert result["success"] is True
     assert result["skipped"] is True
@@ -63,7 +63,7 @@ def test_generate_image_for_article_success():
     }
 
     with patch("app.services.pipeline_service.FRA1", return_value=mock_artist):
-        result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_1)
+        result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_2_6_FLARE)
 
     assert result["success"] is True
     assert result["art_id"] == 77
@@ -79,7 +79,7 @@ def test_generate_image_for_article_success():
         snippet=None,
         transcript_id=1,
         article_id=5,
-        model="gpt-image-1",
+        model="gpt-image-2.6-flare",
     )
 
 
@@ -95,7 +95,7 @@ def test_generate_image_for_article_fails_without_bullets():
 
     svc = _pipeline_service(db, MagicMock())
     with patch("app.services.pipeline_service.FRA1") as fra1:
-        result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_1)
+        result = svc.generate_image_for_article(5, Artist.FRA1, ImageModel.GPT_IMAGE_2_6_FLARE)
 
     assert result["success"] is False
     assert "bullet_points" in result["error"]

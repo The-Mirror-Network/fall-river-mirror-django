@@ -48,13 +48,24 @@ For Cloudflare Pages, run the same build in CI and upload `frontend/dist/`.
 
 ## Backend dev
 
-`django-ninja/backend` is bind-mounted. Django `runserver` reloads on save.
+`django-ninja/backend` is bind-mounted. The API container serves **ASGI** (uvicorn in debug, gunicorn + UvicornWorker otherwise) so Django and the MCP mount share one process.
 
 - **Schema change:** `docker compose --profile django-ninja-dev exec django-ninja-api python manage.py migrate`
 - **New pip dependency:** `docker compose --profile django-ninja-dev up -d --build django-ninja-api`
 - **Data refresh:** import command + `./scripts/rebuild-django-static.sh`
 
 Astro dev runs in Docker via [`frontend/dev.sh`](frontend/dev.sh) (`django-ninja-frontend-dev` service). Frontend source is bind-mounted for hot reload.
+
+## MCP + API client tokens
+
+Dev MCP URL (Tailscale Serve): `https://django-mirror-dev.ferret-boa.ts.net/mcp`
+
+1. Rebuild/restart `django-ninja-api` after pulling (and reload Tailscale Serve / Caddy if `/mcp` handlers are new).
+2. Apply migration `0026_api_client_token` (shared DB with staging).
+3. In `/admin/`, add an **API client token** (e.g. “Alfred (dev)”) with scopes `comics:read`, `comics:create`, `comics:review` only — leave `comics:publish` unchecked. The plaintext is shown **once** in the admin message; paste it into the bot’s secure card, never into chat or `.env`.
+4. Configure the Grok Bot MCP connector with that URL and header `Authorization: Bearer <token>` (no OAuth).
+
+Staff sessions still work on `/api` comics routes. `COMICS_SERVICE_KEY` / `X-Comics-Service-Key` remain a full-power transitional fallback. `/mcp` accepts Bearer only (scoped token or, during transition, the same service-key string). See root [`CONFIGURATION.md`](../CONFIGURATION.md) for `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS`, and `DJANGO_PUBLIC_URL`.
 
 ## Data migration (SQLite → Postgres)
 

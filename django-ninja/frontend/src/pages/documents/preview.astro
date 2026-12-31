@@ -1,0 +1,16 @@
+---
+import "@/styles/global.css";
+import { DocumentPreview } from "@/components/blocks/document-preview";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Document</title>
+  </head>
+  <body class="m-0 bg-neutral-800">
+    <DocumentPreview client:only="react" />
+  </body>
+</html>

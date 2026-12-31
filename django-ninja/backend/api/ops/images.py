@@ -13,7 +13,7 @@ def image_generate_batch(
     request,
     artist_name: Artist,
     amount: int,
-    model: ImageModel = ImageModel.GPT_IMAGE_1,
+    model: ImageModel = ImageModel.GPT_IMAGE_2_6_FLARE,
     snippet_text_model: Optional[TextModel] = None,
 ):
     from api.routes.images import bulk_generate_images
@@ -32,7 +32,7 @@ def image_generate(
     request,
     artist_name: Artist,
     article_id: int,
-    model: ImageModel = ImageModel.GPT_IMAGE_1,
+    model: ImageModel = ImageModel.GPT_IMAGE_2_6_FLARE,
     snippet_text_model: Optional[TextModel] = None,
 ):
     from api.routes.images import generate_image
@@ -65,7 +65,7 @@ def image_regenerate(
     request,
     art_id: int,
     artist_name: Artist = Artist.SPECTRA_VERITAS,
-    model: ImageModel = ImageModel.GPT_IMAGE_1,
+    model: ImageModel = ImageModel.GPT_IMAGE_2_6_FLARE,
     snippet_text_model: Optional[TextModel] = None,
 ):
     from api.routes.images import regenerate_art_image

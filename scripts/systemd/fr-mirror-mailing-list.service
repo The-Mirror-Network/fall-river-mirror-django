@@ -1,0 +1,8 @@
+[Unit]
+Description=Send the weekly Fall River Mirror mailing list
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO@
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.staging.yml --profile staging exec -T django-ninja-api python manage.py send_mailing_list
+TimeoutStartSec=2h

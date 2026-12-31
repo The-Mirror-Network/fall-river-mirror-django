@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 def bulk_generate_images(
     amount: int,
     artist_name: Artist = Artist.SPECTRA_VERITAS,
-    model: ImageModel = ImageModel.GPT_IMAGE_1,
+    model: ImageModel = ImageModel.GPT_IMAGE_2_6_FLARE,
     snippet_text_model: Optional[TextModel] = None,
     *,
     deps: AppDependencies,
@@ -53,7 +53,7 @@ def bulk_generate_images(
 def generate_image(
     artist_name: Artist,
     article_id: int,
-    model: ImageModel = ImageModel.GPT_IMAGE_1,
+    model: ImageModel = ImageModel.GPT_IMAGE_2_6_FLARE,
     snippet_text_model: Optional[TextModel] = None,
     *,
     deps: AppDependencies,
@@ -183,7 +183,7 @@ def delete_all_art_endpoint(
 def regenerate_art_image(
     art_id: int,
     artist_name: Artist = Artist.SPECTRA_VERITAS,
-    model: ImageModel = ImageModel.GPT_IMAGE_1,
+    model: ImageModel = ImageModel.GPT_IMAGE_2_6_FLARE,
     snippet_text_model: Optional[TextModel] = None,
     *,
     deps: AppDependencies,

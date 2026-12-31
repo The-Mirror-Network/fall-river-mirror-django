@@ -157,7 +157,7 @@ POST /image/generate/batch/spectra_veritas/10
     - **Aesthetic**: minimalist, baroque, surrealist, etc.
     - **Style**: impressionist, photorealistic, abstract, etc.
   - Builds prompt with title + snippet + style requirements
-  - Calls OpenAI gpt-image-1 (or xAI grok-2-image)
+  - Calls OpenAI gpt-image-2.6-flare (or xAI grok-imagine-image)
 - Saves to `art` table with `article_id` foreign key
 
 ### Data Flow Summary

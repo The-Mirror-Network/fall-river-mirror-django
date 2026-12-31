@@ -129,10 +129,10 @@ class GemmaNye(BaseExtractor):
     SLANT = "neutral"
     STYLE = "structured"
 
-    # Long-context Gemini preview is the right tool for transcripts that can
-    # reach hundreds of thousands of tokens. Override at instantiation time if
-    # you want to compare cost/quality against a cheaper model.
-    MODEL: ClassVar[Optional[ModelEnum]] = GeminiModel.GEMINI_3_PRO_PREVIEW
+    # Most capable GA Gemini text model that still supports explicit
+    # CachedContent (caches.create). Override at instantiation time to compare
+    # cost/quality against a cheaper Flash-Lite variant.
+    MODEL: ClassVar[Optional[ModelEnum]] = GeminiModel.GEMINI_3_8_FLASH
 
     # Suffix conventions: the existing BaseExtractor pair loaders read
     # ``{first}_{last}_system_instructions.md`` / ``_user_prompt.md``. The

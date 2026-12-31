@@ -1,0 +1,20 @@
+{
+  "facts": [
+    {
+      "key": "g-0001",
+      "headline": "Example pest complaint",
+      "text": "Residents reported pests at an example high-rise.",
+      "has_official_vote": false,
+      "roll_call_type": "none",
+      "caveat": ""
+    },
+    {
+      "key": "g-0002",
+      "headline": "Example follow-up",
+      "text": "Council asked staff to report back on the pest contract.",
+      "has_official_vote": false,
+      "roll_call_type": "none",
+      "caveat": ""
+    }
+  ]
+}

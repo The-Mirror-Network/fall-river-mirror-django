@@ -1,17 +1,71 @@
 from datetime import timedelta
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from api.comics import ComicPublishError, article_kind, comic_panels_for, comic_type, recent_anchor_lines, unique_comic_slug, _caption_html
-from api.models import Anchor, Article, Transcript
+from api.comics import (
+    ComicPublishError,
+    article_kind,
+    comic_panels_for,
+    comic_type,
+    recent_anchor_lines,
+    unique_comic_slug,
+    _caption_html,
+)
+from api.models import Anchor, Article, ComicRun, ComicSeries, Transcript
 from api.models.category import get_uncategorized
-from app.agent_kit.agents.artists.walt_medeiros import (
+from app.agent_kit.agents.comic_creators.schemas import (
     ComicDraft,
     ComicPanel,
-    RatsAndChickensStrip,
+    ComicStrip,
 )
+
+
+User = get_user_model()
+
+
+def _sample_draft() -> ComicDraft:
+    return ComicDraft(
+        strip=ComicStrip(
+            title="Night Hearing",
+            panels=(
+                ComicPanel(
+                    speaker="Skate Rat",
+                    dialog="The rats tabled the sun.",
+                    scene="Chickens with tiny gavels.",
+                ),
+                ComicPanel(
+                    speaker="Porch Hen",
+                    dialog="Aye.",
+                    scene="Hen on the back steps.",
+                ),
+                ComicPanel(
+                    speaker="Skate Rat",
+                    dialog="Motion carries.",
+                    scene="Rat tapping gravel.",
+                ),
+                ComicPanel(
+                    speaker="Porch Hen",
+                    dialog="Until next week.",
+                    scene="Hen looking at mill sky.",
+                    bubble="thought",
+                ),
+            ),
+            series_name="Rats and Chickens",
+        ),
+        meta={
+            "source": "anchors",
+            "anchor_line_count": 1,
+            "storyline": {
+                "chosen": "Night Hearing",
+                "narrative": "The rats postpone the vote.",
+                "tone": "goofy",
+                "storylines": [],
+            },
+        },
+    )
 
 
 class ComicKindTests(TestCase):
@@ -61,6 +115,22 @@ class ComicKindTests(TestCase):
 class RatsAndChickensEndpointTests(TestCase):
     def setUp(self):
         self.category = get_uncategorized()
+        ComicSeries.objects.get_or_create(
+            slug="rats-and-chickens",
+            defaults={
+                "name": "Rats and Chickens",
+                "creator_name": "Walt Medeiros",
+                "artist_name": "Walt Medeiros",
+                "panel_count": 4,
+                "is_active": True,
+            },
+        )
+        self.staff = User.objects.create_user(
+            username="comic-staff", password="x", is_staff=True
+        )
+        self.reader = User.objects.create_user(
+            username="comic-reader", password="x", is_staff=False
+        )
         self.news = Article.objects.create(
             category=self.category,
             title="Council votes on levy",
@@ -68,37 +138,36 @@ class RatsAndChickensEndpointTests(TestCase):
             published_at=timezone.now(),
         )
 
-    @patch("app.agent_kit.agents.artists.walt_medeiros.WaltMedeiros")
-    def test_post_writes_this_weeks_strip(self, mock_artist_cls):
-        artist = mock_artist_cls.return_value
-        artist.build_strip_from_anchors.return_value = ComicDraft(
-            strip=RatsAndChickensStrip(
-                title="Night Hearing",
-                panels=(
-                    ComicPanel(
-                        speaker="Skate Rat",
-                        dialog="The rats tabled the sun.",
-                        scene="Chickens with tiny gavels.",
-                    ),
-                    ComicPanel(
-                        speaker="Porch Hen",
-                        dialog="Aye.",
-                        scene="Hen on the back steps.",
-                    ),
-                ),
-            ),
-            meta={
-                "source": "anchors",
-                "anchor_line_count": 1,
-                "storyline": {
-                    "chosen": "Night Hearing",
-                    "narrative": "The rats postpone the vote.",
-                    "tone": "goofy",
-                    "storylines": [],
-                },
-            },
+    def test_post_requires_auth(self):
+        response = self.client.post(
+            "/api/comics",
+            data={"no_image": True},
+            content_type="application/json",
         )
-        with patch("api.comics.recent_anchor_lines", return_value=["[08-19-2026] Budget fight"]):
+        self.assertEqual(response.status_code, 401)
+
+    def test_post_non_staff_forbidden(self):
+        self.client.force_login(self.reader)
+        response = self.client.post(
+            "/api/comics",
+            data={"no_image": True},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    @patch(
+        "app.agent_kit.agents.comic_creators.rats_and_chickens_creator.RatsAndChickensCreator.draft",
+        return_value=_sample_draft(),
+    )
+    def test_post_writes_run_not_article(self, _mock_draft):
+        self.client.force_login(self.staff)
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "budget-fight"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "[08-19-2026] Budget fight"],
+        ):
             response = self.client.post(
                 "/api/comics",
                 data={"no_image": True},
@@ -107,18 +176,33 @@ class RatsAndChickensEndpointTests(TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["title"], "Rats and Chickens: Night Hearing")
-        self.assertTrue(body["slug"].startswith("rats-and-chickens"))
-        self.assertFalse(body["image"])
-        self.assertEqual(body["comic_meta"]["source"], "anchors")
-        self.assertEqual(body["comic_meta"]["storyline"]["chosen"], "Night Hearing")
-        artist.build_strip_from_anchors.assert_called_once()
-        artist.generate_image.assert_not_called()
-        comic = Article.objects.get(pk=body["id"])
-        self.assertEqual(article_kind(comic), "comic")
-        self.assertEqual(comic.comic_meta["storyline"]["tone"], "goofy")
-        self.assertEqual(comic.comic_meta["panels"][0]["bubble"], "speech")
-        self.assertEqual(body["comic_panels"][0]["bubble"], "speech")
-        self.assertEqual(body["comic_panels"][1]["dialog"], "Aye.")
+        self.assertEqual(body["status"], "draft")
+        self.assertIsNotNone(body["run_id"])
+        self.assertIsNone(body.get("id"))
+        self.assertFalse(Article.objects.filter(article_type=comic_type()).exists())
+        self.assertTrue(ComicRun.objects.filter(pk=body["run_id"]).exists())
+
+    @override_settings(COMICS_SERVICE_KEY="test-comics-key")
+    @patch(
+        "app.agent_kit.agents.comic_creators.rats_and_chickens_creator.RatsAndChickensCreator.draft",
+        return_value=_sample_draft(),
+    )
+    def test_post_accepts_service_key(self, _mock_draft):
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            return_value=type("S", (), {"pk": 1, "slug": "budget-fight"})(),
+        ), patch(
+            "api.storylines.storyline_anchor_lines",
+            return_value=["Storyline question: q", "Storyline summary: s", "[08-19-2026] Budget fight"],
+        ):
+            response = self.client.post(
+                "/api/comics",
+                data={"no_image": True},
+                content_type="application/json",
+                HTTP_X_COMICS_SERVICE_KEY="test-comics-key",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "draft")
 
     def test_comic_list_has_no_scene_writeup(self):
         Article.objects.create(
@@ -154,6 +238,21 @@ class RatsAndChickensEndpointTests(TestCase):
 
 
 class CaptionHtmlTests(TestCase):
+    def setUp(self):
+        ComicSeries.objects.get_or_create(
+            slug="rats-and-chickens",
+            defaults={
+                "name": "Rats and Chickens",
+                "creator_name": "Walt Medeiros",
+                "artist_name": "Walt Medeiros",
+                "panel_count": 4,
+                "is_active": True,
+            },
+        )
+        self.staff = User.objects.create_user(
+            username="caption-staff", password="x", is_staff=True
+        )
+
     def test_dialog_caption_renders_speaker_lines(self):
         html = _caption_html(
             "Old Rooster: The puddle's back again.\n\nSkate Rat: I mapped a dry route."
@@ -164,7 +263,11 @@ class CaptionHtmlTests(TestCase):
         self.assertNotIn("<p>The puddle", html)
 
     def test_alias_still_works(self):
-        with patch("api.comics.recent_anchor_lines", side_effect=ComicPublishError("No anchors")):
+        self.client.force_login(self.staff)
+        with patch(
+            "api.storylines.pick_recent_open_storyline_for_comic",
+            side_effect=ComicPublishError("No eligible open storyline"),
+        ):
             response = self.client.post(
                 "/api/comics/rats-and-chickens",
                 data={"no_image": True},
@@ -172,10 +275,11 @@ class CaptionHtmlTests(TestCase):
             )
         self.assertEqual(response.status_code, 400)
 
-    def test_missing_source_is_404(self):
+    def test_missing_storyline_is_404(self):
+        self.client.force_login(self.staff)
         response = self.client.post(
             "/api/comics",
-            data={"from_id": 999999, "no_image": True},
+            data={"storyline_id": 999999, "no_image": True},
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 404)
@@ -227,4 +331,3 @@ class RecentAnchorLinesTests(TestCase):
         )
         lines = recent_anchor_lines(days=7)
         self.assertTrue(any("Old but recent meeting" in line for line in lines))
-

@@ -81,6 +81,17 @@ class QueryPlanTests(SimpleTestCase):
         self.assertIsNone(plan.date_to)
         self.assertIn("chicken", plan.search_text.lower())
 
+    def test_links_followup_keeps_history_topic(self):
+        plan = plan_question(
+            "can you provide me some links to those meetings?",
+            today=date(2026, 8, 18),
+            history=[
+                {"role": "user", "text": "has joe biden been to fall river"},
+            ],
+        )
+        self.assertIsNone(plan.date_from)
+        self.assertIn("biden", plan.search_text.lower())
+
     def test_followup_in_total_keeps_history_topic(self):
         plan = plan_question(
             "how many times in total?",
@@ -111,6 +122,59 @@ class QueryPlanTests(SimpleTestCase):
         self.assertIn("chicken", plan.search_text.lower())
 
     def test_plain_topic_keeps_full_question(self):
+        plan = plan_question(
+            "link?",
+            today=date(2026, 8, 18),
+            history=[{"role": "user", "text": "what has fall river paid out recently per the minutes"}],
+        )
+        self.assertIn("paid out", plan.search_text)
+        self.assertNotIn("link", plan.search_text.lower())
+
+    def test_list_followup_keeps_the_vote_question(self):
+        plan = plan_question(
+            "yea list them",
+            today=date(2026, 8, 18),
+            history=[{"role": "user", "text": "what were the most recent 50 things voted on?"}],
+        )
+        self.assertIn("voted", plan.search_text)
+
+    def test_year_followup_keeps_the_prior_subject(self):
+        plan = plan_question(
+            "how about in 2024?",
+            today=date(2026, 12, 2),
+            history=[{"role": "user", "text": "has coogan proposed any legislation?"}],
+        )
+        self.assertEqual(plan.date_from, date(2024, 1, 1))
+        self.assertEqual(plan.date_to, date(2024, 12, 31))
+        self.assertIn("coogan", plan.search_text.lower())
+        self.assertIn("legislation", plan.search_text.lower())
+
+    def test_month_followup_keeps_subject_and_prior_year(self):
+        plan = plan_question(
+            "how about november?",
+            today=date(2026, 12, 2),
+            history=[
+                {"role": "user", "text": "has coogan proposed any legislation?"},
+                {"role": "assistant", "text": "He sent a waste ordinance."},
+                {"role": "user", "text": "how about in december of 2025?"},
+            ],
+        )
+        self.assertEqual(plan.date_from, date(2025, 11, 1))
+        self.assertEqual(plan.date_to, date(2025, 11, 30))
+        self.assertIn("coogan", plan.search_text.lower())
+        self.assertNotIn("november", plan.search_text.lower())
+
+    def test_named_month_followup_uses_that_month(self):
+        plan = plan_question(
+            "how about in december of 2025?",
+            today=date(2026, 12, 2),
+            history=[{"role": "user", "text": "has coogan proposed any legislation?"}],
+        )
+        self.assertEqual(plan.date_from, date(2025, 12, 1))
+        self.assertEqual(plan.date_to, date(2025, 12, 31))
+        self.assertIn("coogan", plan.search_text.lower())
+
+    def test_school_budget_vote_has_no_date_window(self):
         plan = plan_question("school budget vote", today=date(2026, 8, 18))
         self.assertIsNone(plan.date_from)
         self.assertEqual(plan.search_text, "school budget vote")
@@ -228,6 +292,28 @@ class KeywordRetrieveTests(SimpleTestCase):
         self.assertEqual(
             chat_subject("has gang violence been a problem?"),
             "gang violence",
+        )
+        self.assertEqual(
+            chat_subject("what's the story of jasiel correia?"),
+            "jasiel correia",
+        )
+        self.assertEqual(
+            chat_subject("What is the story behind jasiel correia?"),
+            "jasiel correia",
+        )
+        self.assertEqual(chat_subject('search up "joe Biden"'), "joe Biden")
+        self.assertEqual(chat_subject("what about chris peckham?"), "chris peckham")
+        self.assertEqual(
+            chat_subject("has joe biden ever visited the area?"),
+            "joe biden",
+        )
+        self.assertEqual(
+            chat_subject("was there a controversy on the school committee this year?"),
+            "school committee",
+        )
+        self.assertEqual(
+            chat_subject("what has coogan said about the budget? this year"),
+            "coogan budget",
         )
 
     def test_compound_keyword_score_prefers_snooowl(self):
@@ -391,10 +477,99 @@ class ChatApiTests(TestCase):
         self.assertIsNotNone(kwargs.get("date_to"))
         self.assertIn("No Fall River meeting records", response.json()["answer"])
 
+    @patch(
+        "api.router.write_answer",
+        return_value=WrittenAnswer(text="The council discussed the school budget."),
+    )
+    @patch("api.router.retrieve", return_value=[])
+    @patch(
+        "api.router.embed_query",
+        side_effect=EmbeddingError("You have no credits remaining."),
+    )
+    def test_embed_failure_still_writes_answer(
+        self, _mock_embed, mock_retrieve, _mock_write
+    ):
+        response = self.client.post(
+            "/api/chat",
+            data={"q": "what happened with the school budget?"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["error"], "")
+        self.assertIn("school budget", body["answer"])
+        self.assertIsNone(mock_retrieve.call_args.args[0])
+
 
 class WriteAnswerTests(SimpleTestCase):
+    def test_bare_denial_keeps_a_follow_up(self):
+        from api.chat_answer import _bare_denial
+
+        self.assertTrue(
+            _bare_denial(
+                "Nothing in the Fall River Mirror's records mentions Joe Biden visiting Fall River."
+            )
+        )
+        self.assertFalse(
+            _bare_denial(
+                "There is no record of Joe Biden visiting Fall River. "
+                "The records show he signed Juneteenth into law, and a proclamation in his name was read at a local ceremony."
+            )
+        )
+
     def test_pretty_meeting_date(self):
         self.assertEqual(_pretty_meeting_date("06-24-2026"), "June 24, 2026")
+        self.assertEqual(_pretty_meeting_date("2026-10-13"), "October 13, 2026")
+
+    @patch("api.chat_answer._invoke_chat_writer")
+    def test_list_question_asks_for_a_numbered_list(self, mock_writer):
+        from api.chat_answer import write_answer
+
+        mock_writer.return_value = ("1. The council adopted the order.", None)
+        write_answer(
+            "give me a numbered list of the 50 most recent votes",
+            QueryPlan(date_from=None, date_to=None, topic="votes", search_text="votes"),
+            [
+                RetrieveHit(
+                    source="minutes",
+                    text="The council voted to adopt the order.",
+                    citation="minutes",
+                    score=1,
+                    meeting_date="2026-10-27",
+                    committee="City Council",
+                    row_id=12,
+                    page_number=4,
+                )
+            ],
+        )
+        system, user = mock_writer.call_args.args
+        self.assertIn("numbered Markdown list", system)
+        self.assertIn("document_url", user)
+        self.assertIn("/documents/preview/?kind=minutes&id=12&page=4", user)
+
+    @patch("api.chat_answer._invoke_chat_writer")
+    def test_link_followup_asks_for_the_record_link(self, mock_writer):
+        from api.chat_answer import write_answer
+
+        mock_writer.return_value = ("The warrant is in the [October 13, 2026](/documents/preview/?kind=minutes&id=3&page=1) minutes.", None)
+        write_answer(
+            "link?",
+            QueryPlan(date_from=None, date_to=None, topic="paid out", search_text="paid out"),
+            [
+                RetrieveHit(
+                    source="minutes",
+                    text="June warrant totaling $41,074.72.",
+                    citation="minutes",
+                    score=1,
+                    meeting_date="2026-10-13",
+                    committee="Redevelopment Authority",
+                    row_id=3,
+                    page_number=1,
+                )
+            ],
+        )
+        system = mock_writer.call_args.args[0]
+        self.assertIn("wants the link", system)
 
     @patch("app.agent_kit.utility_classes.llm_text_query.LLMTextQuery")
     def test_empty_history_does_not_crash(self, mock_llm):

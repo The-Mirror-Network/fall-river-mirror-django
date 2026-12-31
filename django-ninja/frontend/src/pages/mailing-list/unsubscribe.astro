@@ -1,0 +1,11 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import { MailingListToken } from "@/components/blocks/mailing-list-token";
+---
+
+<Layout title="Unsubscribe — Fall River Mirror">
+  <article class="mx-auto max-w-md">
+    <h1 class="nyt-headline-page">Mailing list</h1>
+    <MailingListToken client:load action="unsubscribe" />
+  </article>
+</Layout>

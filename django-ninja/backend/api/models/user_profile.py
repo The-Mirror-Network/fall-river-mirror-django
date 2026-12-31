@@ -14,6 +14,9 @@ class UserProfile(models.Model):
     )
     stripe_customer_id = models.CharField(max_length=255, blank=True, null=True)
     is_subscribed = models.BooleanField(default=False)
+    mailing_asked = models.BooleanField(default=False)
+    confirm_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    unsubscribe_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
 
     class Meta:
         db_table = "user_profiles"

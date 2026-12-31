@@ -58,6 +58,29 @@ class SearchApiTests(SimpleTestCase):
             "budget", 15, page=1, categories=["City Council"]
         )
 
+    @patch("api.router.search_civic_documents")
+    @patch("api.router.search_articles")
+    def test_docs_flag_includes_agendas_and_minutes(self, mock_search, mock_docs):
+        mock_search.return_value = SearchPage()
+        mock_docs.return_value = [
+            {
+                "kind": "minutes",
+                "title": "Minutes",
+                "summary": "President Cliff Ponte called the meeting to order.",
+                "category": "City Council",
+                "meeting_date": "2026-10-27",
+                "page_number": 1,
+                "slug": "",
+                "published_at": "",
+            }
+        ]
+        response = self.client.get("/api/search?q=ponte&docs=1")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["items"][0]["kind"], "minutes")
+        self.assertEqual(body["items"][0]["page_number"], 1)
+        mock_docs.assert_called_once_with("ponte", limit=8)
+
     @patch("api.router.search_articles")
     def test_typesense_down_is_503(self, mock_search):
         mock_search.side_effect = TypesenseUnavailable("connection refused")

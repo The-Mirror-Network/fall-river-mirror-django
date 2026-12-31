@@ -88,13 +88,22 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
                 Archive
               </a>
               <a
-                href="/entertainment/"
+                href="/storylines/"
                 className={cn(
                   buttonVariants({ variant: "ghost", size: "lg" }),
                   "justify-start font-sans text-sm font-semibold uppercase tracking-[0.14em]"
                 )}
               >
-                Entertainment
+                Storylines
+              </a>
+              <a
+                href="/culture/"
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "lg" }),
+                  "justify-start font-sans text-sm font-semibold uppercase tracking-[0.14em]"
+                )}
+              >
+                Culture
               </a>
               <a
                 href="/chat/"
@@ -104,6 +113,15 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
                 )}
               >
                 Chat
+              </a>
+              <a
+                href="/mailing-list/"
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "lg" }),
+                  "justify-start font-sans text-sm font-semibold uppercase tracking-[0.14em]"
+                )}
+              >
+                Subscribe
               </a>
               <a
                 href="/about"
@@ -150,8 +168,13 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
               </NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem>
-              <NavigationMenuLink href="/entertainment/" className={navLinkClass}>
-                Entertainment
+              <NavigationMenuLink href="/storylines/" className={navLinkClass}>
+                Storylines
+              </NavigationMenuLink>
+            </NavigationMenuItem>
+            <NavigationMenuItem>
+              <NavigationMenuLink href="/culture/" className={navLinkClass}>
+                Culture
               </NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem>
@@ -176,6 +199,11 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
             <NavigationMenuItem>
               <NavigationMenuLink href="/chat/" className={navLinkClass}>
                 Chat
+              </NavigationMenuLink>
+            </NavigationMenuItem>
+            <NavigationMenuItem>
+              <NavigationMenuLink href="/mailing-list/" className={navLinkClass}>
+                Subscribe
               </NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem>

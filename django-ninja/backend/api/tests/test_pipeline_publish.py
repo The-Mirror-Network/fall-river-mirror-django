@@ -87,24 +87,28 @@ class PipelinePublishTests(SimpleTestCase):
         self.assertEqual(request.full_url, "http://rebuild.test/go")
         self.assertEqual(request.get_method(), "POST")
 
+    @patch("api.pipeline_publish.run_storyline_desk_safe", return_value={"skipped": True})
     @patch("api.pipeline_publish.request_site_rebuild", return_value={"skipped": True})
     @patch("api.pipeline_publish.reindex_all_articles", return_value={"success": True, "indexed": 2808})
     @patch("api.pipeline_publish.embed_pipeline_rows", return_value={"success": True, "embedded": 1})
     def test_publish_reindexes_then_skips_rebuild_by_default(
-        self, mock_embed, mock_index, mock_rebuild
+        self, mock_embed, mock_index, mock_rebuild, mock_desk
     ):
         result = publish_pipeline_content(article_ids=[4], youtube_ids=["vid"])
         mock_embed.assert_called_once_with(youtube_ids=["vid"], article_ids=[4])
+        mock_desk.assert_called_once_with(youtube_ids=["vid"])
         mock_index.assert_called_once_with()
         mock_rebuild.assert_not_called()
         self.assertEqual(result["search_index"]["indexed"], 2808)
         self.assertTrue(result["site_rebuild"].get("skipped"))
+        self.assertIn("storyline_desk", result)
 
+    @patch("api.pipeline_publish.run_storyline_desk_safe", return_value={"skipped": True})
     @patch("api.pipeline_publish.request_site_rebuild", return_value={"success": True, "status": 204})
     @patch("api.pipeline_publish.reindex_all_articles", return_value={"success": True, "indexed": 10})
     @patch("api.pipeline_publish.embed_pipeline_rows", return_value={"success": True, "embedded": 0})
     def test_publish_rebuilds_static_when_requested(
-        self, _mock_embed, _mock_index, mock_rebuild
+        self, _mock_embed, _mock_index, mock_rebuild, _mock_desk
     ):
         result = publish_pipeline_content(rebuild=True)
         mock_rebuild.assert_called_once()

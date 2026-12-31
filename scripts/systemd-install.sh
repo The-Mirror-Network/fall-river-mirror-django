@@ -9,5 +9,5 @@ for f in "$repo"/scripts/systemd/*.{service,timer}; do
 done
 chmod +x "$repo/scripts/regenerate-loop.sh"
 systemctl --user daemon-reload
-systemctl --user enable --now fr-mirror-pipeline.timer fr-mirror-regenerate.timer fr-mirror-prune-pipeline-logs.timer
+systemctl --user enable --now fr-mirror-pipeline.timer fr-mirror-regenerate.timer fr-mirror-prune-pipeline-logs.timer fr-mirror-civic-pdfs.timer fr-mirror-mailing-list.timer
 systemctl --user list-timers 'fr-mirror-*'

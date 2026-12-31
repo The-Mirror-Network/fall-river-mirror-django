@@ -53,7 +53,17 @@ export type ChatStore = {
 const CHAT_STORAGE_KEY = "frm-frj1-messages";
 const CHAT_STORAGE_VERSION = 2;
 const CHAT_HISTORY_LIMIT = 40;
-const DEFAULT_CONTEXT_WINDOW = 256_000;
+export const CHAT_CONTEXT_WINDOW = 1_000_000;
+
+export const CHAT_SOURCES = [
+  { id: "anchors", label: "Video notes" },
+  { id: "articles", label: "Articles" },
+  { id: "transcripts", label: "Transcripts" },
+  { id: "minutes", label: "Minutes" },
+  { id: "agendas", label: "Agendas" },
+] as const;
+
+export type ChatSource = (typeof CHAT_SOURCES)[number]["id"];
 /** Archive rows retrieved per question (backend cap is 80). */
 const CHAT_RETRIEVE_K = 80;
 const CHAT_HISTORY_CHARS = 1200;
@@ -135,7 +145,7 @@ function normalizeChat(value: unknown): StoredChat | null {
             prompt: Number(usage.prompt) || 0,
             output: Number(usage.output) || 0,
             total: Number(usage.total) || 0,
-            window: Number(usage.window) || DEFAULT_CONTEXT_WINDOW,
+            window: CHAT_CONTEXT_WINDOW,
           }
         : undefined,
   };
@@ -212,7 +222,7 @@ export function usageFromResponse(result: ChatResponse): ChatUsage {
     prompt: result.prompt_tokens || 0,
     output: result.output_tokens || 0,
     total: result.total_tokens || 0,
-    window: result.context_window || DEFAULT_CONTEXT_WINDOW,
+    window: CHAT_CONTEXT_WINDOW,
   };
 }
 
@@ -221,7 +231,7 @@ export function addUsage(current: ChatUsage | undefined, next: ChatUsage): ChatU
     prompt: (current?.prompt || 0) + (next.prompt || 0),
     output: (current?.output || 0) + (next.output || 0),
     total: (current?.total || 0) + (next.total || 0),
-    window: next.window || current?.window || DEFAULT_CONTEXT_WINDOW,
+    window: CHAT_CONTEXT_WINDOW,
   };
 }
 
@@ -264,12 +274,17 @@ export async function unlockChat(email: string): Promise<ChatGate> {
 
 export async function askCivicChat(
   q: string,
-  history: ChatMessage[] = []
+  history: ChatMessage[] = [],
+  sources: readonly ChatSource[] = ["articles"]
 ): Promise<ChatResponse> {
   const query = q.trim();
   if (!query) {
     return { answer: "Ask a question about Fall River meetings.", items: [] };
   }
+  if (sources.length === 0) {
+    return { answer: "", items: [], error: "Pick at least one source." };
+  }
+  const everySource = CHAT_SOURCES.every((item) => sources.includes(item.id));
   const res = await fetch("/api/chat", {
     method: "POST",
     credentials: "same-origin",
@@ -277,6 +292,7 @@ export async function askCivicChat(
     body: JSON.stringify({
       q: query,
       k: CHAT_RETRIEVE_K,
+      ...(everySource ? {} : { sources: [...sources] }),
       history: history.slice(-8).map((message) => ({
         role: message.role,
         text: message.text.slice(0, CHAT_HISTORY_CHARS),

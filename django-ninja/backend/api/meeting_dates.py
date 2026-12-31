@@ -6,6 +6,7 @@ import re
 from django.db.models import Case, DateField, F, Func, Value, When
 
 MEETING_DATE_RE = r"^\d{1,2}-\d{1,2}-\d{4}$"
+ISO_MEETING_DATE_RE = r"^\d{4}-\d{2}-\d{2}$"
 _MONTHS = {
     "january": 1,
     "february": 2,
@@ -29,11 +30,38 @@ _PROSE_DATE_RE = re.compile(
 
 
 class ToDate(Func):
-    """PostgreSQL to_date(text, format)."""
+    """Parse ``M(M)-D(D)-YYYY`` meeting-date text into a date.
+
+    Postgres keeps ``to_date(text, format)``. SQLite rewrites the same
+    shape with ``substr`` / ``instr`` / ``printf`` / ``date(...)`` and
+    ignores the format argument (the only caller uses ``MM-DD-YYYY``).
+    """
 
     function = "to_date"
     arity = 2
     output_field = DateField()
+
+    def as_sqlite(self, compiler, connection, **extra_context):
+        lhs, lhs_params = compiler.compile(self.source_expressions[0])
+        # Ignore format (source_expressions[1]); only M(M)-D(D)-YYYY is used.
+        rest = f"substr({lhs}, instr({lhs}, '-') + 1)"
+        # Escape % as %% so Django's SQL param formatting leaves printf codes intact.
+        # Parens: date( printf( ... ) ) — three closers after the last CAST.
+        sql = (
+            "date(printf('%%04d-%%02d-%%02d', "
+            f"CAST(substr({rest}, instr({rest}, '-') + 1) AS INTEGER), "
+            f"CAST(substr({lhs}, 1, instr({lhs}, '-') - 1) AS INTEGER), "
+            f"CAST(substr({rest}, 1, instr({rest}, '-') - 1) AS INTEGER)))"
+        )
+        occurrences = 0
+        start = 0
+        while True:
+            idx = sql.find(lhs, start)
+            if idx < 0:
+                break
+            occurrences += 1
+            start = idx + len(lhs)
+        return sql, tuple(lhs_params) * occurrences if lhs_params else ()
 
 
 def meeting_date_annotation(field: str = "transcript__meeting_date"):
@@ -41,6 +69,10 @@ def meeting_date_annotation(field: str = "transcript__meeting_date"):
         When(
             **{f"{field}__regex": MEETING_DATE_RE},
             then=ToDate(F(field), Value("MM-DD-YYYY")),
+        ),
+        When(
+            **{f"{field}__regex": ISO_MEETING_DATE_RE},
+            then=ToDate(F(field), Value("YYYY-MM-DD")),
         ),
         default=None,
         output_field=DateField(),

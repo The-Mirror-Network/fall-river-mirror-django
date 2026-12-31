@@ -89,12 +89,12 @@ export function ArticleView({
         <SectionBadge
           href={
             isComic
-              ? "/entertainment/"
+              ? undefined
               : categoryArchiveHref(article.category || article.committee || article.section)
           }
         >
           {isComic
-            ? "Entertainment"
+            ? "Comic"
             : deskLabel(article.category || article.committee || article.section)}
         </SectionBadge>
         <h1 className="nyt-headline-page mt-3">{article.title}</h1>
@@ -168,13 +168,13 @@ export function ArticleView({
       <Separator className="mt-10 bg-border" />
       <p className="mt-6">
         <a
-          href={isComic ? "/entertainment/" : "/"}
+          href="/"
           className={cn(
             buttonVariants({ variant: "ghost", size: "sm" }),
             "font-sans text-xs font-semibold uppercase tracking-[0.12em]"
           )}
         >
-          {isComic ? "← Back to entertainment" : "← Back to home"}
+          ← Back to home
         </a>
       </p>
 

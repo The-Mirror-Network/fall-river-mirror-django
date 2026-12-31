@@ -124,14 +124,14 @@ const relatedItems = related.map((item) => ({
           <SectionBadge
             href={
               isComic
-                ? "/entertainment/"
+                ? undefined
                 : categoryArchiveHref(
                     article.category || article.committee || article.section
                   )
             }
           >
             {isComic
-              ? "Entertainment"
+              ? "Comic"
               : deskLabel(article.category || article.committee || article.section)}
           </SectionBadge>
           {isComic ? (
@@ -223,13 +223,13 @@ const relatedItems = related.map((item) => ({
         <Separator className="mt-10 bg-border" />
         <p class="mt-6">
           <a
-            href={isComic ? "/entertainment/" : "/"}
+            href="/"
             class={cn(
               buttonVariants({ variant: "ghost", size: "sm" }),
               "font-sans text-xs font-semibold uppercase tracking-[0.12em]"
             )}
           >
-            {isComic ? "← Back to entertainment" : "← Back to home"}
+            ← Back to home
           </a>
         </p>
 

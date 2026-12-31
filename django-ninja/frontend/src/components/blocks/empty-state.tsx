@@ -8,13 +8,16 @@ import {
 
 type EmptyStateProps = {
   error?: string | null;
+  errorTitle?: string;
 };
 
-export function EmptyState({ error }: EmptyStateProps) {
+export function EmptyState({ error, errorTitle }: EmptyStateProps) {
   if (error) {
     return (
       <Alert variant="destructive" className="mb-8 rounded-none">
-        <AlertTitle className="font-heading">Couldn’t load articles</AlertTitle>
+        <AlertTitle className="font-heading">
+          {errorTitle ?? "Couldn’t load articles"}
+        </AlertTitle>
         <AlertDescription>{error}</AlertDescription>
       </Alert>
     );

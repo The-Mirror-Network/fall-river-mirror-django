@@ -1,0 +1,13 @@
+{
+  "assignments": {
+    "g-0001": "pest-fight",
+    "g-0002": "pest-fight"
+  },
+  "candidates": [],
+  "events": [
+    {"kind": "created", "storyline": "pest-fight"}
+  ],
+  "sensitivity_tags": {
+    "pest-fight": []
+  }
+}

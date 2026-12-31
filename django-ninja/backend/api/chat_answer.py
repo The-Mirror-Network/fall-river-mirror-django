@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-from api.chat_plan import QueryPlan, local_today
+from api.chat_plan import QueryPlan, _LINK_FOLLOWUP_RE, local_today
 from api.rag_constants import (
     CHAT_HISTORY_TURN_CHARS,
     CHAT_HISTORY_TURNS,
@@ -19,6 +19,8 @@ from api.rag_constants import (
 from api.retrieve import (
     RetrieveHit,
     answer_from_hits,
+    document_preview_url,
+    hit_day,
     hits_match_topic,
     record_excerpt_for_question,
     youtube_watch_url,
@@ -30,6 +32,7 @@ _ANCHOR_WORD = re.compile(r"\banchors?\b", re.IGNORECASE)
 _DENIAL_RE = re.compile(
     r"\b(?:"
     r"no references to|no coverage of|contain no references|contain no coverage|"
+    r"nothing in the .{0,48}records mentions|no record of|"
     r"nothing in the meeting records|records contain no|records have no|"
     r"do not (?:mention|address|cover|discuss)|does not (?:mention|address|cover|discuss)|"
     r"lack(?:s|ed)? (?:any )?(?:coverage|records|references)"
@@ -149,21 +152,56 @@ def _invoke_chat_writer(system: str, user: str):
     return None, None
 
 
-def _writer_hits(hits: list[RetrieveHit]) -> list[RetrieveHit]:
+def _wants_item_list(question: str) -> bool:
+    """The reader asked for items written out, not a paragraph summary."""
+    q = question or ""
+    if re.search(r"\b(list|numbered)\b", q, re.IGNORECASE):
+        return True
+    return bool(
+        re.search(r"\b\d{1,3}\b", q)
+        and re.search(r"\b(recent|latest|newest)\b", q, re.IGNORECASE)
+    )
+
+
+def _list_limit(question: str) -> int:
+    match = re.search(r"\b(\d{1,3})\b", question or "")
+    if not match:
+        return 20
+    return max(1, min(int(match.group(1)), 50))
+
+
+def _writer_hits(hits: list[RetrieveHit], question: str = "") -> list[RetrieveHit]:
     """Top matches for the LLM; retrieve may return more for related links."""
+    if _wants_item_list(question):
+        ordered = sorted(hits, key=lambda hit: hit_day(hit.meeting_date), reverse=True)
+        return ordered[: _list_limit(question)]
     ordered = sorted(hits, key=lambda hit: hit.score, reverse=True)
     return ordered[:CHAT_WRITER_HITS]
 
 
 def _pretty_meeting_date(raw: str) -> str:
     text = (raw or "").strip()
-    for fmt in ("%m-%d-%Y", "%m/%d/%Y"):
+    for fmt in ("%m-%d-%Y", "%m/%d/%Y", "%Y-%m-%d"):
         try:
             day = datetime.strptime(text, fmt)
         except ValueError:
             continue
         return f"{day.strftime('%B')} {day.day}, {day.year}"
     return text
+
+
+def _window_has_meetings(plan: QueryPlan) -> bool:
+    from api.meeting_dates import filter_by_meeting_date
+    from api.models import Anchor
+
+    if plan.date_from is None and plan.date_to is None:
+        return False
+    return filter_by_meeting_date(
+        Anchor.objects.all(),
+        "transcript__meeting_date",
+        plan.date_from,
+        plan.date_to,
+    ).exists()
 
 
 def _window_label(plan: QueryPlan) -> str:
@@ -199,13 +237,20 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
     window = _window_label(plan)
     if not hits:
         if window:
+            if _window_has_meetings(plan):
+                return _written(
+                    _scrub(
+                        f"Nothing in the meeting records for {window} matched that question."
+                    )
+                )
             latest = _latest_meeting_label()
             extra = f" The most recent meeting on file is {latest}." if latest else ""
             return _written(_scrub(f"No Fall River meeting records for {window}.{extra}"))
         return _written(_scrub(answer_from_hits(question, hits)))
 
+    chosen = _writer_hits(hits, question)
     records = []
-    for hit in _writer_hits(hits):
+    for hit in chosen:
         href = youtube_watch_url(hit.youtube_id, hit.timestamp_seconds)
         records.append(
             {
@@ -216,6 +261,7 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
                 "watch_url": href,
                 "article_title": hit.article_title,
                 "article_url": f"/articles/{hit.article_slug}/" if hit.article_slug else "",
+                "document_url": document_preview_url(hit.source, hit.row_id, hit.page_number),
                 "text": record_excerpt_for_question(
                     hit.text,
                     question,
@@ -224,12 +270,21 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
                 ),
             }
         )
+    list_mode = _wants_item_list(question)
+    link_mode = bool(_LINK_FOLLOWUP_RE.match(question.strip()))
+    shape = (
+        "Write a numbered Markdown list, newest meeting_date first, one item per record. "
+        if list_mode
+        else "Prose paragraphs only. "
+    )
     system = (
         "You are the Fall River Mirror records desk. Write a newspaper-style "
-        "answer using ONLY the JSON records. Prose paragraphs only. "
-        "Never use the words anchor, anchors, vector, embedding, index, "
-        "citation, or source. Do not list records, video ids, or JSON. "
-        "Include a clock time ONLY when that record has a watch_url AND a "
+        "answer using ONLY the JSON records. "
+        + shape
+        + "Never use the words anchor, anchors, vector, embedding, index, "
+        "citation, or source. Do not list video ids or JSON. "
+        + ("" if list_mode else "Do not list records. ")
+        + "Include a clock time ONLY when that record has a watch_url AND a "
         "timestamp AND you explain what happened at that moment in the same sentence. "
         "Write each time as a Markdown link whose visible text is the clock "
         "time and whose URL is that record's watch_url. "
@@ -240,27 +295,53 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
         "the council adopted the resolution. "
         "If you cannot explain the moment and there is no meeting_label to link, "
         "omit the time entirely. "
+        "When a record has document_url and you cite that file, link the meeting_label "
+        "to document_url, for example [October 13, 2026](/documents/preview/?kind=minutes&id=1&page=2). "
         "When a record has article_url and you used that story, put "
         "[article_title](article_url) immediately after the sentence that uses it. "
         "Never paste article_title as plain text without the Markdown link. "
         "Do not repeat article headlines in the answer; related Mirror stories "
         "appear below the text automatically. "
         "Do not add a related-coverage roundup of other headlines. "
-        "Answer from the best-matching record(s) only; do not append extra "
-        "summaries or second headlines after your closing sentence. "
+        "When the records do not show the exact event asked about, say that "
+        "in one sentence, then say what those records do show about the same "
+        "person or subject. Example: there is no record of a visit, but the "
+        "records show he signed a holiday into law and a proclamation in his "
+        "name was read at a local ceremony. Do not stop after the denial when "
+        "Records is non-empty. "
         "Do not mention a hearing year unless a record's meeting_date is that year. "
         "A later record saying an agreement last dated to 2017 is not a 2017 meeting. "
         "Never say the records lack a specified time window. "
-        "If asked how many or in total, count distinct meetings or complaint "
-        "incidents in the JSON (and prior turns) and say it is from the Mirror's "
-        "records, not a complete census. "
-        "If the user is only greeting or asking what you are doing, do not "
+        + (
+            "The user asked for a list. Each item is one sentence naming the body, "
+            "the date, and what was voted or decided. If fewer records were provided "
+            "than they asked for, list those records and say how many are in the files "
+            "you were given. Do not replace the list with a summary paragraph. "
+            "Do not say this is not a complete census. "
+            if list_mode
+            else
+            "If asked how many or in total, count distinct meetings or complaint "
+            "incidents in the JSON (and prior turns) and say it is from the Mirror's "
+            "records, not a complete census. A request for links is not a count. "
+            "Keep it under 400 words. "
+        )
+        + (
+            "The user wants the link to the records from the prior turn. "
+            "Use each record's article_url as [article_title](article_url), "
+            "document_url as a Markdown link on the meeting_label when set, "
+            "and when watch_url is set, the meeting_label or timestamp as a Markdown "
+            "link to that watch_url. Do not describe a different meeting or subject "
+            "that merely contains the word link. "
+            if link_mode
+            else ""
+        )
+        + "If the user is only greeting or asking what you are doing, do not "
         "summarize records. "
-        "When Records is a non-empty JSON array, summarize the rows that match "
-        "the question. Never claim the archive has no coverage or no references "
-        "when Records contains matching material. "
+        "When Records is a non-empty JSON array, use the rows. A denial of the "
+        "exact event still has to be followed by the related facts in those rows. "
         "Treat stylized spellings as the same name (SnoOwl, Sno Owl). "
-        "Do not invent votes, names, or dates. Keep it under 400 words."
+        "Do not invent votes, names, or dates."
+        + ("" if list_mode else "")
     )
     prior = []
     for turn in list(history or [])[-CHAT_HISTORY_TURNS:]:
@@ -280,16 +361,28 @@ def write_answer(question: str, plan: QueryPlan, hits: list[RetrieveHit], histor
         f"Records: {records}"
     )
     text, llm = _invoke_chat_writer(system, user)
-    if text and _DENIAL_RE.search(text) and hits_match_topic(
-        _writer_hits(hits), question, search_text=plan.search_text
+    if (
+        text
+        and _bare_denial(text)
+        and hits_match_topic(
+            chosen, question, search_text=plan.search_text
+        )
     ):
         logger.warning(
             "chat writer denied coverage despite matching hits; using extractive fallback"
         )
-        text = answer_from_hits(question, _writer_hits(hits))
+        text = answer_from_hits(question, chosen)
     if text:
         return _written(_scrub(text, hits), llm)
     return _written(_scrub(_WRITER_UNAVAILABLE))
+
+
+def _bare_denial(text: str) -> bool:
+    """A one-line 'nothing matched' with no follow-up about what the records show."""
+    if not _DENIAL_RE.search(text or ""):
+        return False
+    sentences = [part for part in re.split(r"(?<=[.!?])\s+", text.strip()) if part]
+    return len(sentences) < 2
 
 
 def _strip_plain_article_titles(text: str, hits: list[RetrieveHit]) -> str:

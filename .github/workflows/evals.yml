@@ -1,0 +1,72 @@
+name: Evals
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "extraction | storylines | all"
+        required: true
+        default: "all"
+      provider:
+        description: "LLM provider"
+        required: true
+        default: "gemini"
+      model:
+        description: "Model id (empty = provider default from DEFAULT_MODEL_FOR_PROVIDER)"
+        required: false
+        default: ""
+      golden:
+        description: "Golden set version folder under evals/golden/"
+        required: true
+        default: "example"
+      label:
+        description: "Optional run label"
+        required: false
+        default: "ci"
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic ${auth}"
+          git fetch --no-tags --depth=1 origin "+${GITHUB_REF}:refs/remotes/ci"
+          git checkout --force refs/remotes/ci
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            django-ninja/backend/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r django-ninja/backend/requirements.txt
+
+      - name: Run evals (dev/test only harness)
+        working-directory: django-ninja/backend
+        env:
+          DJANGO_SECRET_KEY: ci-only
+          DJANGO_DEBUG: "0"
+          DJANGO_ENVIRONMENT: test
+        run: |
+          python manage.py run_evals \
+            --suite "${{ inputs.suite }}" \
+            --provider "${{ inputs.provider }}" \
+            --model "${{ inputs.model }}" \
+            --golden "${{ inputs.golden }}" \
+            --label "${{ inputs.label }}" \
+            --settings=config.test_settings

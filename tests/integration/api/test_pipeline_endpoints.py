@@ -182,12 +182,12 @@ def test_pipeline_run_uses_default_models_and_queue_mode() -> None:
         payload["model_selection"]["snippet_text_model"]
         == TextModel.GEMINI_2_5_FLASH.value
     )
-    assert payload["model_selection"]["image_model"] == ImageModel.GPT_IMAGE_1.value
+    assert payload["model_selection"]["image_model"] == ImageModel.GPT_IMAGE_2_6_FLARE.value
     assert stub.extract_call["text_model"] == TextModel.GEMINI_2_5_PRO
     assert stub.write_call["text_model"] == TextModel.GEMINI_2_5_PRO
     assert stub.extract_call["only_youtube_ids"] == ["stub-target-id"]
     assert stub.write_call["only_youtube_ids"] == ["stub-target-id"]
-    assert stub.image_call["model"] == ImageModel.GPT_IMAGE_1
+    assert stub.image_call["model"] == ImageModel.GPT_IMAGE_2_6_FLARE
     assert stub.image_call["snippet_text_model"] == TextModel.GEMINI_2_5_FLASH
 
 

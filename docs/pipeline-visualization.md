@@ -31,7 +31,7 @@ flowchart LR
 
   subgraph extract [2 · Extraction · GemmaNye 4-pass Gemini]
     direction TB
-    P0[[Gemini CachedContent<br/>transcript + per-pass system instructions<br/>TTL 900s · created on entry to section 2]]:::cache
+    P0[[Gemini CachedContent<br/>transcript · TTL 900s · created on entry to section 2]]:::cache
     P1[Pass 1 · extract<br/>schema: ExtractEnvelope<br/>→ draft factual_anchor_items]
     P2[Pass 2 · fact_check<br/>input: draft_anchors_json<br/>schema: FactCheckEnvelope<br/>→ verified anchors + fact_check_audit]
     P3[Pass 3 · bullets + committee<br/>input: committee_list<br/>schema: BulletsAndCommittee<br/>→ executive_summary + primary_committee]
@@ -127,7 +127,7 @@ flowchart LR
     LOAD[load_transcript_for_youtube_id<br/>pipeline_service ~L949]
     META[meeting_date =<br/>yt_published_date 0..10]
     PROMPT[render user prompts<br/>youtube_video_id, meeting_date,<br/>draft_anchors_json, committee_list]
-    CACHE[Gemini CachedContent<br/>TTL 900s, base_extractor ~L428]
+    CACHE[Gemini CachedContent<br/>TTL 900s, base_extractor]
   end
 
   REQ --> LOAD --> META
@@ -158,8 +158,8 @@ sequenceDiagram
   PS->>G: extract(youtube_video_id, transcript, meeting_date)
 
   rect rgba(180,210,240,0.4)
-    Note over G,CC: Pass 0 — cache create<br/>(transcript + per-pass system instructions)
-    G->>CC: create_cache(transcript, system_instructions)
+    Note over G,CC: Pass 0 — cache create<br/>(transcript; per-pass system prompts folded into generate)
+    G->>CC: create_cache(transcript)
   end
 
   rect rgba(200,230,200,0.4)
