@@ -49,7 +49,7 @@ const comingSoon = !fetchError && people.length === 0;
 
     {
       fetchError ? (
-        <EmptyState error={fetchError} />
+        <EmptyState error={fetchError} errorTitle="Couldn’t load Culture" />
       ) : comingSoon ? (
         <div class="mb-8 rounded-none border border-border bg-muted/40 p-6">
           <h2 class="nyt-headline-sm font-heading">Coming soon</h2>

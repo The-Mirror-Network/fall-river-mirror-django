@@ -68,10 +68,24 @@ class Person(models.Model):
     def __str__(self) -> str:
         return self.name
 
+    def _accounts_for_threshold(self):
+        """Social accounts for the 5k check.
+
+        Unsaved people have none. Always query the database so admin
+        prefetch caches cannot hide inline deletes or count edits.
+        """
+        if self.pk is None:
+            return []
+        return list(
+            PersonSocialAccount.objects.filter(person_id=self.pk).order_by(
+                "sort_order", "platform", "id"
+            )
+        )
+
     def max_follower_count(self) -> int | None:
         counts = [
             a.follower_count
-            for a in self.social_accounts.all()
+            for a in self._accounts_for_threshold()
             if a.follower_count is not None
         ]
         return max(counts) if counts else None
@@ -99,7 +113,7 @@ class Person(models.Model):
             return None
         if self.meets_influencer_threshold():
             return None
-        accounts = list(self.social_accounts.all())
+        accounts = self._accounts_for_threshold()
         if not accounts:
             detail = "no social accounts on file"
         else:
@@ -119,6 +133,10 @@ class Person(models.Model):
 
     def clean(self):
         super().clean()
+        # Admin change forms set this: inlines are not saved yet, so the
+        # 5k check runs on the inline formset and again in save_related.
+        if getattr(self, "_defer_publish_guard", False):
+            return
         if self.is_published:
             reason = self.publish_block_reason()
             if reason:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
+from django.forms.models import BaseInlineFormSet
 from django.http import HttpResponse
 from django.urls import path, reverse
 from django.utils import timezone
@@ -19,7 +20,7 @@ from culture.common import (
     PHOTO_MAX_BYTES,
     detect_image_content_type,
 )
-from culture.models import Person, PersonSocialAccount
+from culture.models import INFLUENCER_MIN_FOLLOWERS, Person, PersonSocialAccount
 
 
 class PersonAdminForm(forms.ModelForm):
@@ -57,21 +58,13 @@ class PersonAdminForm(forms.ModelForm):
                 )
             cleaned["_photo_bytes"] = data
             cleaned["_photo_content_type"] = content_type
-
-        instance: Person = self.instance
-        if cleaned.get("is_published"):
-            # Apply cleaned publish/override flags onto a copy for the check.
-            instance.is_published = True
-            if "allow_under_threshold" in cleaned:
-                instance.allow_under_threshold = cleaned["allow_under_threshold"]
-            if "override_reason" in cleaned:
-                instance.override_reason = cleaned["override_reason"] or ""
-            if "category" in cleaned and cleaned["category"]:
-                instance.category = cleaned["category"]
-            reason = instance.publish_block_reason()
-            if reason:
-                raise ValidationError({"is_published": reason})
         return cleaned
+
+    def _post_clean(self):
+        # Model.full_clean runs before inlines save. Defer the 5k guard so
+        # same-save social accounts (and a new person's first accounts) count.
+        self.instance._defer_publish_guard = True
+        super()._post_clean()
 
     def save(self, commit=True):
         instance: Person = super().save(commit=False)
@@ -108,8 +101,88 @@ class PersonChangelistForm(forms.ModelForm):
         return cleaned
 
 
+def _posted_flag(data, name: str) -> bool:
+    value = data.get(name)
+    return value in ("on", "true", "True", "1", True)
+
+
+def _inline_accounts_for_threshold(formset: BaseInlineFormSet) -> list[dict]:
+    accounts = []
+    for form in formset.forms:
+        data = getattr(form, "cleaned_data", None) or {}
+        if not data or data.get("DELETE"):
+            continue
+        if not data.get("platform") and not data.get("url"):
+            continue
+        accounts.append(data)
+    return accounts
+
+
+def _threshold_block_from_accounts(
+    *,
+    category: str,
+    allow_under_threshold: bool,
+    accounts: list[dict],
+) -> str | None:
+    if category != Person.Category.INFLUENCER:
+        return None
+    if allow_under_threshold:
+        return None
+    counts = [
+        row.get("follower_count")
+        for row in accounts
+        if row.get("follower_count") is not None
+    ]
+    max_count = max(counts) if counts else None
+    if max_count is not None and max_count >= INFLUENCER_MIN_FOLLOWERS:
+        return None
+    if not accounts:
+        detail = "no social accounts on file"
+    else:
+        parts = []
+        for row in accounts:
+            platform = row.get("platform") or "account"
+            label = dict(PersonSocialAccount.Platform.choices).get(
+                platform, platform
+            )
+            count = row.get("follower_count")
+            if count is None:
+                parts.append(f"{label}: no count")
+            else:
+                parts.append(f"{label}: {count:,}")
+        detail = "; ".join(parts)
+    return (
+        f"Influencers need at least {INFLUENCER_MIN_FOLLOWERS:,} followers "
+        f"on one platform (or tick allow under threshold). On file: {detail}."
+    )
+
+
+class PersonSocialAccountFormSet(BaseInlineFormSet):
+    """Validate the influencer 5k rule against accounts on this save."""
+
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        if not _posted_flag(self.data, "is_published"):
+            return
+        category = self.data.get("category") or getattr(
+            self.instance, "category", ""
+        )
+        reason = _threshold_block_from_accounts(
+            category=category,
+            allow_under_threshold=_posted_flag(
+                self.data, "allow_under_threshold"
+            ),
+            accounts=_inline_accounts_for_threshold(self),
+        )
+        if reason:
+            raise ValidationError(reason)
+
+
 class PersonSocialAccountInline(admin.TabularInline):
     model = PersonSocialAccount
+    formset = PersonSocialAccountFormSet
     extra = 1
     fields = (
         "platform",
@@ -271,8 +344,8 @@ class PersonAdmin(admin.ModelAdmin):
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
-        person = form.instance
-        # Re-check after inlines land (follower counts may just have been added).
+        # Fresh row from the DB so prefetch caches cannot hide inline edits.
+        person = Person.objects.get(pk=form.instance.pk)
         if person.is_published:
             reason = person.publish_block_reason()
             if reason:

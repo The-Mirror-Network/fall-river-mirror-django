@@ -65,7 +65,7 @@ function formatFollowers(count: number): string {
   title={person ? `${person.name} — Fall River Mirror` : "Person — Fall River Mirror"}
   description={person?.known_for ?? person?.short_bio}
 >
-  {fetchError && <EmptyState error={fetchError} />}
+  {fetchError && <EmptyState error={fetchError} errorTitle="Couldn’t load this profile" />}
 
   {
     person && (

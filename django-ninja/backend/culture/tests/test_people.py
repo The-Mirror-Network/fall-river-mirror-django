@@ -249,6 +249,158 @@ class PersonAdminActionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Social accounts")
 
+    def _admin_payload(self, person: Person | None = None, **overrides):
+        data = {
+            "name": "New Influencer",
+            "slug": "new-influencer",
+            "category": Person.Category.INFLUENCER,
+            "known_for": "Local videos",
+            "short_bio": "Bio",
+            "years": "",
+            "connection": Person.Connection.BORN,
+            "connection_note": "",
+            "photo_credit": "",
+            "sort_order": 0,
+            "override_reason": "",
+            "source_urls": "",
+            "editorial_note": "",
+            "seed_key": "",
+            "social_accounts-TOTAL_FORMS": "1",
+            "social_accounts-INITIAL_FORMS": "0",
+            "social_accounts-MIN_NUM_FORMS": "0",
+            "social_accounts-MAX_NUM_FORMS": "1000",
+            "social_accounts-0-platform": PersonSocialAccount.Platform.TIKTOK,
+            "social_accounts-0-handle": "@newinf",
+            "social_accounts-0-url": "https://www.tiktok.com/@newinf",
+            "social_accounts-0-follower_count": "5000",
+            "social_accounts-0-follower_count_as_of": "2026-12-30",
+            "social_accounts-0-sort_order": "0",
+            "_save": "Save",
+        }
+        if person is not None:
+            data.update(
+                {
+                    "name": person.name,
+                    "slug": person.slug,
+                    "category": person.category,
+                    "known_for": person.known_for,
+                    "short_bio": person.short_bio,
+                    "connection": person.connection,
+                    "social_accounts-INITIAL_FORMS": str(
+                        person.social_accounts.count()
+                    ),
+                }
+            )
+        data.update(overrides)
+        return data
+
+    def test_add_published_influencer_with_5k_account_in_same_save(self):
+        staff = User.objects.create_superuser("admin-add", "add@example.com", "pw")
+        self.client.force_login(staff)
+        response = self.client.post(
+            reverse("admin:culture_person_add"),
+            self._admin_payload(is_published="on"),
+        )
+        self.assertEqual(response.status_code, 302, response.content[:500])
+        person = Person.objects.get(slug="new-influencer")
+        self.assertTrue(person.is_published)
+        self.assertEqual(person.social_accounts.count(), 1)
+
+    def test_edit_publish_uses_same_save_follower_count(self):
+        staff = User.objects.create_superuser("admin-edit", "edit@example.com", "pw")
+        person = _person(
+            name="Rising Star",
+            slug="rising-star",
+            category=Person.Category.INFLUENCER,
+        )
+        account = PersonSocialAccount.objects.create(
+            person=person,
+            platform=PersonSocialAccount.Platform.TIKTOK,
+            handle="@rising",
+            url="https://www.tiktok.com/@rising",
+            follower_count=100,
+            follower_count_as_of=date(2026, 12, 30),
+        )
+        self.client.force_login(staff)
+        response = self.client.post(
+            reverse("admin:culture_person_change", args=[person.pk]),
+            self._admin_payload(
+                person,
+                is_published="on",
+                **{
+                    "social_accounts-0-id": str(account.pk),
+                    "social_accounts-0-person": str(person.pk),
+                    "social_accounts-0-handle": "@rising",
+                    "social_accounts-0-url": "https://www.tiktok.com/@rising",
+                    "social_accounts-0-follower_count": "8000",
+                },
+            ),
+        )
+        self.assertEqual(response.status_code, 302, getattr(response, "content", b"")[:800])
+        person.refresh_from_db()
+        account.refresh_from_db()
+        self.assertEqual(account.follower_count, 8000)
+        self.assertTrue(person.is_published)
+
+    def test_deleting_qualifying_account_is_refused_while_published(self):
+        staff = User.objects.create_superuser("admin-del", "del@example.com", "pw")
+        person = _person(
+            name="Drop Count",
+            slug="drop-count",
+            category=Person.Category.INFLUENCER,
+            is_published=True,
+            allow_under_threshold=False,
+        )
+        account = PersonSocialAccount.objects.create(
+            person=person,
+            platform=PersonSocialAccount.Platform.TIKTOK,
+            handle="@drop",
+            url="https://www.tiktok.com/@drop",
+            follower_count=9000,
+            follower_count_as_of=date(2026, 12, 30),
+        )
+        self.client.force_login(staff)
+        response = self.client.post(
+            reverse("admin:culture_person_change", args=[person.pk]),
+            self._admin_payload(
+                person,
+                is_published="on",
+                **{
+                    "social_accounts-0-id": str(account.pk),
+                    "social_accounts-0-person": str(person.pk),
+                    "social_accounts-0-handle": "@drop",
+                    "social_accounts-0-url": "https://www.tiktok.com/@drop",
+                    "social_accounts-0-follower_count": "9000",
+                    "social_accounts-0-DELETE": "on",
+                },
+            ),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Influencers need at least 5,000 followers")
+        person.refresh_from_db()
+        self.assertTrue(person.is_published)
+        self.assertEqual(person.social_accounts.count(), 1)
+
+    def test_add_published_influencer_without_accounts_shows_error(self):
+        staff = User.objects.create_superuser("admin-new", "new@example.com", "pw")
+        self.client.force_login(staff)
+        response = self.client.post(
+            reverse("admin:culture_person_add"),
+            self._admin_payload(
+                is_published="on",
+                **{
+                    "social_accounts-0-platform": "",
+                    "social_accounts-0-handle": "",
+                    "social_accounts-0-url": "",
+                    "social_accounts-0-follower_count": "",
+                    "social_accounts-0-follower_count_as_of": "",
+                },
+            ),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Influencers need at least 5,000 followers")
+        self.assertFalse(Person.objects.filter(slug="new-influencer").exists())
+
 
 class CultureApiTests(TestCase):
     def setUp(self):
