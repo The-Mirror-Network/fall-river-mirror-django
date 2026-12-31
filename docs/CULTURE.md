@@ -2,6 +2,14 @@
 
 The Culture section lives in the Django `culture` app. v1 is **People**: Fall River famous figures and influencers (5,000+ followers on a platform, with an admin override).
 
+## Public pages
+
+- `/culture/` — Culture heading plus the People list/grid (Famous and Influencers). Empty state when nothing is published.
+- `/culture/people/` — static redirect to `/culture/` (keeps old links working).
+- `/culture/people/<slug>/` — person profile; back links go to `/culture/`.
+
+Nav points at `/culture/`.
+
 ## Add a person
 
 1. Open Django admin → **Culture → People**.

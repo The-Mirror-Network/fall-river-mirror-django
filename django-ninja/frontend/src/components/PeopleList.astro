@@ -1,0 +1,132 @@
+---
+import { EmptyState } from "@/components/blocks/empty-state";
+import {
+  categoryLabel,
+  culturePersonHref,
+  type CulturePersonCard,
+} from "@/lib/culture";
+
+interface Props {
+  people: CulturePersonCard[];
+  fetchError?: string | null;
+  emptyTitle?: string;
+  emptyDescription?: string;
+  errorTitle?: string;
+}
+
+const {
+  people,
+  fetchError = null,
+  emptyTitle = "Coming soon",
+  emptyDescription = "The Culture section is ready for its first published people.",
+  errorTitle = "Couldn’t load People",
+} = Astro.props;
+
+const famous = people.filter((p) => p.category === "famous");
+const influencers = people.filter((p) => p.category === "influencer");
+---
+
+{
+  fetchError ? (
+    <EmptyState error={fetchError} errorTitle={errorTitle} />
+  ) : people.length === 0 ? (
+    <div class="mb-8 rounded-none border border-border bg-muted/40 p-6">
+      <h2 class="nyt-headline-sm font-heading">{emptyTitle}</h2>
+      <p class="nyt-dek mt-2 text-muted-foreground">{emptyDescription}</p>
+    </div>
+  ) : (
+    <div class="space-y-12">
+      {famous.length > 0 ? (
+        <section aria-labelledby="famous-heading">
+          <h2
+            id="famous-heading"
+            class="mb-4 font-heading text-lg font-bold tracking-tight"
+          >
+            Famous
+          </h2>
+          <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {famous.map((person, index) => (
+              <li
+                class="border-b border-border pb-6"
+                style={
+                  index > 5
+                    ? "content-visibility: auto; contain-intrinsic-size: auto none auto 10rem;"
+                    : undefined
+                }
+              >
+                <a href={culturePersonHref(person.slug)} class="group block">
+                  <div class="mb-3 aspect-[4/3] overflow-hidden border border-border bg-muted">
+                    {person.photo_url ? (
+                      <img
+                        src={person.photo_url}
+                        alt=""
+                        class="size-full object-cover transition-opacity group-hover:opacity-90"
+                        loading={index < 6 ? "eager" : "lazy"}
+                        decoding="async"
+                      />
+                    ) : null}
+                  </div>
+                  <p class="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    {categoryLabel(person.category)}
+                  </p>
+                  <h3 class="mt-1 font-heading text-xl font-bold leading-snug group-hover:text-muted-foreground">
+                    {person.name}
+                  </h3>
+                  <p class="mt-1 text-base text-muted-foreground">
+                    {person.known_for}
+                  </p>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {influencers.length > 0 ? (
+        <section aria-labelledby="influencers-heading">
+          <h2
+            id="influencers-heading"
+            class="mb-4 font-heading text-lg font-bold tracking-tight"
+          >
+            Influencers
+          </h2>
+          <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {influencers.map((person, index) => (
+              <li
+                class="border-b border-border pb-6"
+                style={
+                  index > 5
+                    ? "content-visibility: auto; contain-intrinsic-size: auto none auto 10rem;"
+                    : undefined
+                }
+              >
+                <a href={culturePersonHref(person.slug)} class="group block">
+                  <div class="mb-3 aspect-[4/3] overflow-hidden border border-border bg-muted">
+                    {person.photo_url ? (
+                      <img
+                        src={person.photo_url}
+                        alt=""
+                        class="size-full object-cover transition-opacity group-hover:opacity-90"
+                        loading={index < 6 ? "eager" : "lazy"}
+                        decoding="async"
+                      />
+                    ) : null}
+                  </div>
+                  <p class="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    {categoryLabel(person.category)}
+                  </p>
+                  <h3 class="mt-1 font-heading text-xl font-bold leading-snug group-hover:text-muted-foreground">
+                    {person.name}
+                  </h3>
+                  <p class="mt-1 text-base text-muted-foreground">
+                    {person.known_for}
+                  </p>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  )
+}

@@ -32,8 +32,9 @@ export type CulturePersonDetail = CulturePersonCard & {
   social_accounts: CultureSocialAccount[];
 };
 
+/** Listing lives on `/culture/`; `/culture/people/` redirects there. */
 export function culturePeopleHref(): string {
-  return "/culture/people/";
+  return "/culture/";
 }
 
 export function culturePersonHref(slug: string): string {
